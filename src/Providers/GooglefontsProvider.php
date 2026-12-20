@@ -12,6 +12,8 @@ namespace JDZ\FontManager\Providers;
 use JDZ\FontManager\Providers\Provider;
 
 /**
+ * The Google Fonts Developer API (needs an API key).
+ *
  * @author  Joffrey Demetz <joffrey.demetz@gmail.com>
  */
 class GooglefontsProvider extends Provider
@@ -20,26 +22,29 @@ class GooglefontsProvider extends Provider
 
   protected string $providerUrl = self::GFONTS_PROVIDER_URL;
 
+  /**
+   * @param string|null $googleFontsApiKey  The API key; null reads GOOGLE_FONTS_API_KEY from $_ENV
+   */
   public function __construct(?string $googleFontsApiKey = null)
   {
     if (null === $googleFontsApiKey) {
       $googleFontsApiKey = $_ENV['GOOGLE_FONTS_API_KEY'] ?? '';
     }
-    $this->providerUrl .= '?key=' . $googleFontsApiKey;
+    // URL-encoded (it was concatenated as is)
+    $this->providerUrl .= '?key=' . \rawurlencode($googleFontsApiKey);
   }
 
+  /**
+   * The catalog, without the files (infos() fetches them per font).
+   *
+   * @return array<object>
+   * @throws \Exception  when the API answers nothing or an error body (an invalid key)
+   */
   protected function fetchList(): array
   {
-    $ch = \curl_init();
-    \curl_setopt($ch, \CURLOPT_SSL_VERIFYPEER, true);
-    \curl_setopt($ch, \CURLOPT_HEADER, false);
-    \curl_setopt($ch, \CURLOPT_FOLLOWLOCATION, true);
-    \curl_setopt($ch, \CURLOPT_URL, $this->providerUrl);
-    \curl_setopt($ch, \CURLOPT_REFERER, $this->providerUrl);
-    \curl_setopt($ch, \CURLOPT_RETURNTRANSFER, true);
-    $result = \curl_exec($ch);
+    $result = $this->fetch($this->providerUrl, $this->refererUrl());
 
-    if (!$result) {
+    if (false === $result) {
       throw new \Exception('Error updating font list from ' . $this->maskedUrl());
     }
 
@@ -58,18 +63,14 @@ class GooglefontsProvider extends Provider
     return $items;
   }
 
+  /**
+   * One family with its ttf file per variant.
+   */
   protected function fetchInfos(string $id, string $family): object|false
   {
-    $ch = \curl_init();
-    \curl_setopt($ch, \CURLOPT_SSL_VERIFYPEER, true);
-    \curl_setopt($ch, \CURLOPT_HEADER, false);
-    \curl_setopt($ch, \CURLOPT_FOLLOWLOCATION, true);
-    \curl_setopt($ch, \CURLOPT_URL, $this->providerUrl . '&family=' . \urlencode($family));
-    // \curl_setopt($ch, \CURLOPT_REFERER, $this->googleFontsUrl);
-    \curl_setopt($ch, \CURLOPT_RETURNTRANSFER, true);
-    $result = \curl_exec($ch);
+    $result = $this->fetch($this->providerUrl . '&family=' . \urlencode($family));
 
-    if (!$result) {
+    if (false === $result) {
       return false;
     }
 
@@ -120,6 +121,15 @@ class GooglefontsProvider extends Provider
     $font = $this->formatFont($infos);
     $font->fontVariants = $fontVariants;
     return $font;
+  }
+
+  /**
+   * The Referer of the catalog request: the API URL without its query (the API key
+   * travelled in the header too).
+   */
+  protected function refererUrl(): string
+  {
+    return \explode('?', $this->providerUrl, 2)[0];
   }
 
   /** the provider URL for a message: the API key masked (it used to be printed) */

@@ -13,6 +13,8 @@ use JDZ\FontManager\Exceptions\FontException;
 use Symfony\Component\Filesystem\Filesystem;
 
 /**
+ * One weight / style of a font and its files, one per format.
+ *
  * @author  Joffrey Demetz <joffrey.demetz@gmail.com>
  */
 class FontVariant implements \JsonSerializable
@@ -27,6 +29,11 @@ class FontVariant implements \JsonSerializable
   private string $basePath = '';
   private array $files = [];
 
+  /**
+   * The non-empty properties.
+   *
+   * @return array<string, mixed>
+   */
   public function jsonSerialize(): mixed
   {
     $data = [];
@@ -56,12 +63,14 @@ class FontVariant implements \JsonSerializable
     return $data;
   }
 
+  /** The folder of its font. */
   public function setBasePath(string $path): self
   {
     $this->basePath = $path;
     return $this;
   }
 
+  /** Whether every format asked for is on disk; sets it when given. */
   public function isInstalled(?bool $installed = null): bool
   {
     if (null !== $installed) {
@@ -70,16 +79,27 @@ class FontVariant implements \JsonSerializable
     return $this->installed;
   }
 
+  /** The folder of the variant (font folder / id). */
   public function getPath(): string
   {
     return $this->basePath . '/' . $this->id;
   }
 
+  /**
+   * The file names, keyed by format.
+   *
+   * @return array<string, string>
+   */
   public function getFiles(): array
   {
     return $this->files;
   }
 
+  /**
+   * Sets the known properties from an array (a YAML index); other keys are ignored.
+   *
+   * @param array<string, mixed> $data
+   */
   public function sets(array $data): self
   {
     foreach ($data as $key => $value) {
@@ -90,21 +110,25 @@ class FontVariant implements \JsonSerializable
     return $this;
   }
 
+  /** The variant id (`regular`, `700italic`, …). */
   public function getId(): string
   {
     return $this->id;
   }
 
+  /** The file name of a format (it must exist, see hasFile()). */
   public function getFile(string $ext): string
   {
     return $this->files[$ext];
   }
 
+  /** Whether the variant has a file of this format. */
   public function hasFile(string $ext): bool
   {
     return isset($this->files[$ext]);
   }
 
+  /** Records the file name of a format. */
   public function addFile(string $ext, string $filename): self
   {
     $this->files[$ext] = $filename;
@@ -148,6 +172,7 @@ class FontVariant implements \JsonSerializable
     $this->installed = true;
   }
 
+  /** The variant as used by a stylesheet: id, family, style, weight, display, files (paths). */
   public function toFont(): object
   {
     $data = [];
@@ -164,6 +189,11 @@ class FontVariant implements \JsonSerializable
     return (object)$data;
   }
 
+  /**
+   * The content of the variant's font.yml.
+   *
+   * @return array<string, mixed>
+   */
   public function toFile(): array
   {
     $data = [];
@@ -235,7 +265,7 @@ class FontVariant implements \JsonSerializable
 
     if (0 === $code && \file_exists($targetPath)) {
       $fs = new Filesystem();
-      $fs->chmod($targetPath, 0755);
+      $fs->chmod($targetPath, FontsDb::FILE_MODE);
       return true;
     }
 

@@ -102,4 +102,77 @@ class ProviderTest extends TestCase
             get_object_vars($result)
         );
     }
+    /**
+     * Every request has a 5 s connect and a 30 s total timeout (an unreachable provider
+     * hung the installer), verifies the certificate and follows redirects.
+     */
+    public function testRequestsHaveTimeouts(): void
+    {
+        $provider = new class extends \JDZ\FontManager\Providers\MrandtlfProvider {
+            public function options(string $url, ?string $referer = null): array
+            {
+                return $this->curlOptions($url, $referer);
+            }
+        };
+
+        $options = $provider->options('https://example.com/fonts');
+
+        $this->assertSame(5, $options[\CURLOPT_CONNECTTIMEOUT] ?? null);
+        $this->assertSame(30, $options[\CURLOPT_TIMEOUT] ?? null);
+        $this->assertSame(true, $options[\CURLOPT_SSL_VERIFYPEER] ?? null);
+        $this->assertSame('https://example.com/fonts', $options[\CURLOPT_URL] ?? null);
+        $this->assertArrayNotHasKey(\CURLOPT_REFERER, $options);
+    }
+
+    /**
+     * The API key is URL-encoded in the query, and the Referer sent to Google is the
+     * API URL without it (the key travelled in the Referer header too).
+     */
+    public function testTheGoogleKeyIsEncodedAndNotSentAsReferer(): void
+    {
+        $provider = new class ('a b&c=d') extends \JDZ\FontManager\Providers\GooglefontsProvider {
+            public function url(): string
+            {
+                return $this->providerUrl;
+            }
+
+            public function referer(): ?string
+            {
+                return $this->refererUrl();
+            }
+        };
+
+        $this->assertSame(\JDZ\FontManager\Providers\GooglefontsProvider::GFONTS_PROVIDER_URL . '?key=a%20b%26c%3Dd', $provider->url());
+        $this->assertSame(\JDZ\FontManager\Providers\GooglefontsProvider::GFONTS_PROVIDER_URL, $provider->referer());
+    }
+
+    /**
+     * getFont() stored a font only when its id was already known, then read an undefined
+     * key (a TypeError for a new id). Deprecated: nothing calls it.
+     */
+    public function testGetFontKeepsTheFirstFontOfAnId(): void
+    {
+        $provider = new class extends Provider {
+            protected function fetchList(): array
+            {
+                return [];
+            }
+
+            protected function fetchInfos(string $id, string $family): object|false
+            {
+                return false;
+            }
+
+            public function font(array $data): object
+            {
+                return $this->getFont($data);
+            }
+        };
+
+        $first = $provider->font(['id' => 'lobster-test', 'family' => 'Lobster']);
+        $again = $provider->font(['id' => 'lobster-test', 'family' => 'Other']);
+
+        $this->assertSame('Lobster', $first->family);
+        $this->assertSame($first, $again);
+    }
 }

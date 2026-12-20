@@ -19,10 +19,19 @@ use Symfony\Component\Yaml\Yaml;
 use Symfony\Component\Filesystem\Filesystem;
 
 /**
+ * A local web-font folder indexed in YAML (fonts.yml, one font.yml per font and per
+ * variant), filled from remote providers.
+ *
+ * The queries that look at installed files (isInstalled(), has(), get(), check()) and
+ * load() create a missing woff / woff2 with pyftsubset when a variant has its ttf.
+ *
  * @author  Joffrey Demetz <joffrey.demetz@gmail.com>
  */
 class FontsDb
 {
+  /** The mode of the font files and indexes written: readable data, not executables (was 0755). */
+  public const FILE_MODE = 0644;
+
   private string $fontsPath;
   private array $formats;
   private array $providers = [];
@@ -30,6 +39,10 @@ class FontsDb
   private bool $distantLoaded = false;
   private bool $loaded = false;
 
+  /**
+   * @param string $fontsPath  The fonts folder (it must exist when load() runs)
+   * @param array<string> $formats  The formats every installed variant must have
+   */
   public function __construct(string $fontsPath, array $formats = ['ttf', 'woff2', 'woff'])
   {
     $fontsPath = str_replace('\\', '/', $fontsPath);
@@ -40,21 +53,36 @@ class FontsDb
 
   /**
    * Saves the index, once it was loaded: an index never loaded (or whose load
-   * failed) used to be rewritten as an empty list.
+   * failed) used to be rewritten as an empty list. A failed save is a warning: an
+   * exception thrown out of a destructor is a fatal error at shutdown.
    */
   public function __destruct()
   {
     if (true === $this->loaded) {
-      $this->save();
+      try {
+        $this->save();
+      } catch (\Throwable $e) {
+        \trigger_error('The fonts index could not be saved: ' . $e->getMessage(), \E_USER_WARNING);
+      }
     }
   }
 
+  /**
+   * Adds a remote catalog; install() asks them in the order added.
+   */
   public function addProvider(Provider $provider): self
   {
     $this->providers[] = $provider;
     return $this;
   }
 
+  /**
+   * Reads the index and the font folders (creating missing woff / woff2, see the class
+   * doc); with $prefetch, also the providers' catalogs, then saves.
+   *
+   * @throws \RuntimeException  when the fonts folder does not exist
+   * @throws \Exception  when a YAML file cannot be parsed
+   */
   public function load(bool $prefetch = false): self
   {
     if (!\is_dir($this->fontsPath)) {
@@ -72,6 +100,9 @@ class FontsDb
     return $this;
   }
 
+  /**
+   * Merges the providers' catalogs into the known fonts (once per instance).
+   */
   public function loadDistantFonts(bool $save = false): self
   {
     $this->loadFromProviders();
@@ -121,6 +152,7 @@ class FontsDb
    *   - subsets are available
    * - font variant exists
    * - font variant is installed
+   * A missing woff / woff2 is created on the way (pyftsubset).
    */
   public function isInstalled(string $family, string|int|null $weight = null, ?string $style = null, ?array $subsets = null): bool
   {
@@ -157,7 +189,8 @@ class FontsDb
   }
 
   /**
-   * Check if requested font variant is available and installed
+   * Check if requested font variant is available and installed (a missing woff / woff2
+   * is created on the way)
    * @throws  FontException
    */
   public function check(string $family, string|int|null $weight = null, ?string $style = null, ?array $subsets = null): void
@@ -202,6 +235,7 @@ class FontsDb
    * - copy the font files
    * - check evrything is ok
    * - save the YML files
+   * A provider file location that is not https:// is refused before anything is copied.
    * @throws FontException
    */
   public function install(string $family, string|int|null $weight = null, ?string $style = null, ?array $subsets = null): void
@@ -241,7 +275,7 @@ class FontsDb
     $infos = false;
 
     foreach ($this->providers as $provider) {
-      if (false !== ($infos = $provider->infos($id, $family, $this->formats))) {
+      if (false !== ($infos = $provider->infos($id, $family))) {
         break;
       }
     }
@@ -286,6 +320,15 @@ class FontsDb
 
     $basePath = $this->fontsPath . '/' . $font->getId() . '/' . $fontVariant->getId() . '/';
 
+    // https:// only, checked before anything is copied: a spoofed provider answer naming
+    // a local path or file:// would copy a local file into the fonts folder
+    foreach ($variantData->files as $ext => $distFile) {
+      if (in_array($ext, $this->formats) && false === $fontVariant->hasFile($ext) && false === $this->isAllowedSource((string)$distFile)) {
+        throw (new FontException('Font file refused, it is not an https:// URL: ' . $distFile))
+          ->setFontData($family, $weight, $style, $variantId, $subsets);
+      }
+    }
+
     // copy necessary distant files
     foreach ($variantData->files as $ext => $distFile) {
       if (!in_array($ext, $this->formats)) {
@@ -301,7 +344,7 @@ class FontsDb
 
       $fs = new Filesystem();
       $fs->copy($distFile, $basePath . $filename . '.' . $ext);
-      $fs->chmod($basePath . $filename . '.' . $ext, 0755);
+      $fs->chmod($basePath . $filename . '.' . $ext, self::FILE_MODE);
       $fontVariant->addFile($ext, $filename . '.' . $ext);
     }
 
@@ -318,6 +361,7 @@ class FontsDb
    * Get a FontVariant object
    * - font variant properties
    * - font variant format files paths
+   * False when it is not installed (see has()).
    */
   public function get(string $family, string|int|null $weight = null, ?string $style = null, ?array $subsets = null): object|false
   {
@@ -330,6 +374,12 @@ class FontsDb
     return $this->fonts[$id]->toFont($variantId);
   }
 
+  /**
+   * Whether the font variant is installed (isInstalled(), so a missing woff / woff2 is
+   * created on the way).
+   *
+   * @param array<string>|null $subsets
+   */
   public function has(string $family, string|int|null $weight = null, ?string $style = null, ?array $subsets = null): bool
   {
     list($family, $id, $weight, $style, $variantId, $subsets) = $this->parseQueryParams($family, $weight, $style, $subsets);
@@ -345,6 +395,11 @@ class FontsDb
     return true;
   }
 
+  /**
+   * Writes fonts.yml and the font.yml of every installed font and variant.
+   *
+   * @throws \Exception  when a file cannot be written
+   */
   public function save(): void
   {
     $fonts = [];
@@ -547,10 +602,18 @@ class FontsDb
       $fs = new Filesystem();
       // the inline level goes to Yaml::dump() (it went to dumpFile(), which ignored it)
       $fs->dumpFile($path, Yaml::dump((array)$data, $maxLevel));
-      $fs->chmod($path, 0755);
+      $fs->chmod($path, self::FILE_MODE);
     } catch (\Throwable $e) {
       throw new \Exception('Error dumping the Yml file .. ' . $e->getMessage());
     }
+  }
+
+  /**
+   * Whether install() may copy a font file from this location: https:// only.
+   */
+  protected function isAllowedSource(string $file): bool
+  {
+    return \str_starts_with(\strtolower($file), 'https://');
   }
 
   private function parseQueryParams(string $family, string|int|null $weight = null, ?string $style = null, ?array $subsets = null): array

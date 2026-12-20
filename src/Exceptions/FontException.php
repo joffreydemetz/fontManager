@@ -10,6 +10,8 @@
 namespace JDZ\FontManager\Exceptions;
 
 /**
+ * A font that cannot be installed or used; getFontError() says which.
+ *
  * @author  Joffrey Demetz <joffrey.demetz@gmail.com>
  */
 class FontException extends \Exception
@@ -22,12 +24,23 @@ class FontException extends \Exception
     protected ?array $fontSubsets = null;
     protected bool $distantLoaded = false;
 
+    /**
+     * Whether the providers' catalogs were loaded when it was thrown.
+     *
+     * @return $this
+     */
     public function setDistantLoaded(bool $distantLoaded = true)
     {
         $this->distantLoaded = $distantLoaded;
         return $this;
     }
 
+    /**
+     * The font asked for, shown by getFontError().
+     *
+     * @param array<string>|null $fontSubsets
+     * @return $this
+     */
     public function setFontData(
         string $fontFamily,
         ?string $fontWeight = null,
@@ -43,6 +56,7 @@ class FontException extends \Exception
         return $this;
     }
 
+    /** The message with the font asked for, one line per detail. */
     public function getFontError(): string
     {
         $data = [];
@@ -59,8 +73,9 @@ class FontException extends \Exception
         if ($this->fontSubsets) {
             $data[] = 'Subsets: ' . implode(',', $this->fontSubsets);
         }
+        // $data always holds the family line (the empty-list branch could not happen)
         return $this->errorMessage . ' .. '
             . $this->message
-            . ($data ? "\n" . implode(' - ', $data) : '');
+            . "\n" . implode(' - ', $data);
     }
 }

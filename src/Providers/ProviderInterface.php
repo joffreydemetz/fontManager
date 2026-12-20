@@ -14,7 +14,15 @@ namespace JDZ\FontManager\Providers;
  */
 interface ProviderInterface
 {
+  /**
+   * The catalog, keyed by font id.
+   *
+   * @return array<string, object>
+   */
   public function list(): array;
 
+  /**
+   * One font with its variants' remote files, or false.
+   */
   public function infos(string $id, string $family): object|false;
 }

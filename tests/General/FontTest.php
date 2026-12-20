@@ -84,7 +84,8 @@ class FontTest extends TestCase
 
         $e = $this->thrownBy(fn() => $font->checkAvailableSubsets(['latin', 'cyrillic', 'greek']));
 
-        $this->assertSame([\Exception::class, 'Subset cyrillic is not available'], [$e::class, $e->getMessage()]);
+        // a FontException (still an \Exception); it was a plain \Exception
+        $this->assertSame([\JDZ\FontManager\Exceptions\FontException::class, 'Subset cyrillic is not available'], [$e::class, $e->getMessage()]);
     }
 
     public function testAddVariantKeepsEachVariantOnce(): void

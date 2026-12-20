@@ -3,6 +3,7 @@
 namespace JDZ\FontManager\Tests\General;
 
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\RequiresOperatingSystemFamily;
 use PHPUnit\Framework\TestCase;
 use JDZ\FontManager\FontsDb;
 use JDZ\FontManager\Exceptions\FontException;
@@ -10,6 +11,7 @@ use JDZ\FontManager\Exceptions\FontNotAvailableException;
 use JDZ\FontManager\Exceptions\VariantNotAvailableException;
 use JDZ\FontManager\Tests\Support\FakeProvider;
 use JDZ\FontManager\Tests\Support\Files;
+use JDZ\FontManager\Tests\Support\LocalFontsDb;
 use Symfony\Component\Yaml\Yaml;
 
 class FontsDbTest extends TestCase
@@ -50,7 +52,7 @@ class FontsDbTest extends TestCase
     public function testInstallUnknownFontWithoutDistantLoadThrows(): void
     {
         $provider = new FakeProvider();
-        $db = (new FontsDb($this->fontsPath))->addProvider($provider)->load();
+        $db = (new LocalFontsDb($this->fontsPath))->addProvider($provider)->load();
 
         // no loadDistantFonts() call: install() must ask the providers itself
         // and report the font as unavailable, not read an undefined key
@@ -338,7 +340,7 @@ class FontsDbTest extends TestCase
     public function testInstallCopiesTheProviderFilesAndWritesTheIndex(): void
     {
         $provider = $this->openSansProvider();
-        $db = (new FontsDb($this->fontsPath))->addProvider($provider)->load();
+        $db = (new LocalFontsDb($this->fontsPath))->addProvider($provider)->load();
 
         $db->install('Open Sans/700italic@latin');
 
@@ -367,7 +369,7 @@ class FontsDbTest extends TestCase
      */
     public function testTheIndexIsWrittenWithBlockListsNotInlineOnes(): void
     {
-        $db = (new FontsDb($this->fontsPath))->addProvider($this->openSansProvider())->load();
+        $db = (new LocalFontsDb($this->fontsPath))->addProvider($this->openSansProvider())->load();
 
         $db->install('Open Sans/700italic@latin');
 
@@ -378,7 +380,7 @@ class FontsDbTest extends TestCase
 
     public function testInstalledVariantSurvivesAReload(): void
     {
-        $db = (new FontsDb($this->fontsPath))->addProvider($this->openSansProvider())->load();
+        $db = (new LocalFontsDb($this->fontsPath))->addProvider($this->openSansProvider())->load();
         $db->install('Open Sans/700italic');
         $installed = $this->variantData($db->get('Open Sans/700italic'));
         unset($db);
@@ -397,7 +399,7 @@ class FontsDbTest extends TestCase
         ]]]);
         $infos['fontVariants']['700italic']['id'] = '';
         $provider = new FakeProvider([self::catalogFont('open-sans', 'Open Sans', ['700italic'])], ['open-sans' => $infos]);
-        $db = (new FontsDb($this->fontsPath))->addProvider($provider)->load();
+        $db = (new LocalFontsDb($this->fontsPath))->addProvider($provider)->load();
 
         $db->install('Open Sans/700italic');
 
@@ -418,7 +420,7 @@ class FontsDbTest extends TestCase
     {
         $this->seed();
         $provider = new FakeProvider([self::catalogFont('open-sans', 'Open Sans', ['regular'])]);
-        $db = (new FontsDb($this->fontsPath))->addProvider($provider)->load();
+        $db = (new LocalFontsDb($this->fontsPath))->addProvider($provider)->load();
 
         $db->install('Open Sans/700italic');
 
@@ -436,7 +438,7 @@ class FontsDbTest extends TestCase
                 'eot' => $this->remoteFile('open-sans.eot', 'remote eot'),
             ]]]),
         ]);
-        $db = (new FontsDb($this->fontsPath, ['ttf', 'eot']))->addProvider($provider)->load();
+        $db = (new LocalFontsDb($this->fontsPath, ['ttf', 'eot']))->addProvider($provider)->load();
 
         $db->install('Open Sans/700italic');
 
@@ -520,7 +522,7 @@ class FontsDbTest extends TestCase
     public function testProviderCatalogsAreLoadedOnce(): void
     {
         $provider = new FakeProvider([self::catalogFont('lobster', 'Lobster', ['regular'])]);
-        $db = (new FontsDb($this->fontsPath))->addProvider($provider)->load(true);
+        $db = (new LocalFontsDb($this->fontsPath))->addProvider($provider)->load(true);
 
         $db->loadDistantFonts();
 
@@ -531,7 +533,7 @@ class FontsDbTest extends TestCase
     {
         $this->seed();
         $provider = new FakeProvider([self::catalogFont('open-sans', 'Open Sans', ['regular', '800'])]);
-        $db = (new FontsDb($this->fontsPath))->addProvider($provider)->load();
+        $db = (new LocalFontsDb($this->fontsPath))->addProvider($provider)->load();
         $before = $db->isAvailable('Open Sans/800');
 
         $db->loadDistantFonts();
@@ -751,10 +753,90 @@ class FontsDbTest extends TestCase
     public function testInstallRefusesASubsetTheFontDoesNotHave(): void
     {
         $this->seed();
-        $db = (new FontsDb($this->fontsPath))->addProvider($this->openSansProvider())->load();
+        $db = (new LocalFontsDb($this->fontsPath))->addProvider($this->openSansProvider())->load();
 
         $e = $this->thrownBy(fn() => $db->install('Open Sans/700italic@cyrillic'));
 
-        $this->assertSame([\Exception::class, 'Subset cyrillic is not available'], [$e::class, $e->getMessage()]);
+        // a FontException (still an \Exception), as check() documents; it was a plain \Exception
+        $this->assertSame([FontException::class, 'Subset cyrillic is not available'], [$e::class, $e->getMessage()]);
+    }
+    /**
+     * A provider file location that is not https:// (a local path, file://, http://) is
+     * refused before anything is copied: a spoofed provider answer could copy a local file
+     * into the fonts folder.
+     */
+    #[DataProvider('refusedSources')]
+    public function testInstallRefusesAFileThatIsNotHttps(string $source): void
+    {
+        $remote = $this->remoteFile('open-sans-bold-italic.ttf', 'ttf bytes');
+        $provider = new FakeProvider(
+            [self::catalogFont('open-sans', 'Open Sans', ['700italic'])],
+            ['open-sans' => self::infos('open-sans', 'Open Sans', ['700italic' => ['italic', '700', [
+                'ttf' => str_replace('{path}', $remote, $source),
+            ]]])]
+        );
+        $db = (new FontsDb($this->fontsPath, ['ttf']))->addProvider($provider)->load();
+
+        $e = $this->thrownBy(fn() => $db->install('Open Sans/700italic'));
+
+        $this->assertSame(
+            [FontException::class, 'Font file refused, it is not an https:// URL: ' . str_replace('{path}', $remote, $source)],
+            [$e::class, $e->getMessage()]
+        );
+        $this->assertFileDoesNotExist($this->fontsPath . '/open-sans/700italic/open-sans-700italic.ttf');
+    }
+
+    public static function refusedSources(): array
+    {
+        return [
+            'a local path' => ['{path}'],
+            'a file:// URL' => ['file://{path}'],
+            'an http:// URL' => ['http://example.com/open-sans.ttf'],
+        ];
+    }
+
+    /**
+     * Font files and indexes are written 0644: data, not executables (they were 0755).
+     */
+    public function testFilesAreWrittenReadableNotExecutable(): void
+    {
+        $this->assertSame(0644, FontsDb::FILE_MODE);
+    }
+
+    #[RequiresOperatingSystemFamily('Linux')]
+    public function testInstalledFilesHaveTheFileMode(): void
+    {
+        $db = (new LocalFontsDb($this->fontsPath))->addProvider($this->openSansProvider())->load();
+
+        $db->install('Open Sans/700italic@latin');
+
+        clearstatcache();
+        $this->assertSame(0644, fileperms($this->fontsPath . '/open-sans/700italic/open-sans-700italic.ttf') & 0777);
+        $this->assertSame(0644, fileperms($this->fontsPath . '/fonts.yml') & 0777);
+    }
+
+    /**
+     * The destructor's save failing (here a folder where fonts.yml goes) is a warning,
+     * not an exception thrown out of a destructor (a fatal error at shutdown).
+     */
+    public function testAFailedSaveInTheDestructorIsAWarning(): void
+    {
+        $db = (new FontsDb($this->fontsPath))->load();
+        mkdir($this->fontsPath . '/fonts.yml');
+
+        $warnings = [];
+        set_error_handler(static function (int $errno, string $message) use (&$warnings): bool {
+            $warnings[] = [$errno, $message];
+            return true;
+        });
+        try {
+            unset($db);
+        } finally {
+            restore_error_handler();
+        }
+
+        $this->assertCount(1, $warnings);
+        $this->assertSame(E_USER_WARNING, $warnings[0][0]);
+        $this->assertStringStartsWith('The fonts index could not be saved: Error dumping the Yml file .. ', $warnings[0][1]);
     }
 }

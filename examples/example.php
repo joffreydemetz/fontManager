@@ -13,8 +13,10 @@ if (!\is_dir(__DIR__ . '/fonts/')) {
     \mkdir(__DIR__ . '/fonts/', 0777, true);
 }
 
-$dotenv = new Dotenv();
-$dotenv->loadEnv(realpath(__DIR__ . '/../.env'));
+// GOOGLE_FONTS_API_KEY, when there is a .env (copy .env.dist); without it the example still runs
+if (\is_file(__DIR__ . '/../.env')) {
+    (new Dotenv())->loadEnv(__DIR__ . '/../.env');
+}
 
 function d($data, bool $exit = true)
 {

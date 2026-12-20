@@ -78,6 +78,9 @@ class MrandtlfProviderTest extends TestCase
         return [
             'unreachable' => [null],
             'empty body' => [''],
+            // an empty catalog without a word, like the Google provider's error body used to be
+            'invalid JSON' => ['{"id": "open-sans", '],
+            'a JSON string' => ['"Service unavailable"'],
         ];
     }
 

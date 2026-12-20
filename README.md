@@ -18,10 +18,10 @@ composer require jdz/fontmanager
 
 ## Requirements
 
-- PHP >= 8.2
+- PHP 8.2 or higher (tested on PHP 8.2 to 8.6)
 - `ext-curl` (fetching font lists and files from the providers)
-- `symfony/yaml` ^7.4
-- `symfony/filesystem` ^7.4
+- `symfony/yaml` ^7.4.23
+- `symfony/filesystem` ^7.4.23
 - Python with *fonttools* — the WOFF / WOFF2 conversion shells out to `pyftsubset`, which must be on the `PATH`:
 
 ```bash
@@ -82,11 +82,19 @@ Every query method takes `(string $family, string|int|null $weight = null, ?stri
 | `load(bool $prefetch = false): self` | Index `fonts.yml` and the font folders; `true` also loads the provider catalogs and saves |
 | `loadDistantFonts(bool $save = false): self` | Load the provider catalogs (once) |
 | `isAvailable(...): bool` | The font is known, the variant and subsets exist |
-| `isInstalled(...): bool` | Available, and its files are present in every format |
-| `check(...): void` | Same as `isInstalled()`, but throws a `FontException` subclass saying what is missing |
-| `install(...): void` | Download the variant's TTF from the first provider that has it, generate the missing formats, save the index |
-| `has(...): bool` / `get(...): object\|false` | Whether an installed variant exists / its data and file paths |
-| `save(): void` | Write the YAML index files (also called on destruct) |
+| `isInstalled(...): bool` | Available, and its files are present in every format \* |
+| `check(...): void` | Same as `isInstalled()`, but throws a `FontException` subclass saying what is missing \* |
+| `install(...): void` | Download the variant's TTF from the first provider that has it (`https://` only), generate the missing formats, save the index |
+| `has(...): bool` / `get(...): object\|false` | Whether an installed variant exists / its data and file paths \* |
+| `save(): void` | Write the YAML index files (also called on destruct; a failed save there is a warning) |
+
+\* These queries are not read-only: when a variant has its TTF but lacks a WOFF or WOFF2 asked
+for in `$formats`, they create it with `pyftsubset` on the way, as `load()` does for every
+variant it indexes. 3.0.0 separates the two (see [UPGRADE.md](UPGRADE.md)).
+
+`install()` copies a font file only from an `https://` location: a provider answer that names a
+local path, `file://` or `http://` throws a `FontException` before anything is copied. Files and
+indexes are written `0644`. Provider requests time out after 5 s to connect and 30 s in all.
 
 ### Providers (`JDZ\FontManager\Providers\`)
 
@@ -127,14 +135,7 @@ composer test
 
 ## Changelog
 
-- **2.1.3** — `extralight` is weight 200 and `extrabold` 800, the CSS names (they read as 100 / 900); the YAML inline level reaches `Yaml::dump()` (it went to `dumpFile()`, which ignored it): the lists of `fonts.yml` and the `font.yml` files nest as blocks — regenerate once; the Google Fonts API key is masked in the error messages.
-- **2.1.2** — `FontsDb` saves on destruct only once `load()` succeeded (an index never loaded, or whose load failed, was rewritten as an empty `fonts.yml`). A failed woff/woff2 conversion leaves the format missing and the variant not installed (it was recorded anyway); subset unicode ranges are joined with `, ` and cyrillic has its `U+`; no subset keeps every glyph; `pyftsubset` arguments are shell-quoted. A variant without weight is `regular`; a variant `font.yml` without `id` loads; `install()` refuses a subset the font does not have; a Google Fonts API error fails the font list instead of an empty catalog.
-
-- **2.1.1** — `install()` on a font unknown locally loads the provider catalogs itself and throws `FontNotAvailableException` instead of failing on an undefined key; the unused `tecnickcom/tc-lib-pdf-font` requirement is dropped.
-- **2.1.0** — Example uses a generic custom font name.
-- **2.0.2** — Test coverage configuration.
-- **2.0.1** — PHPUnit 11.
-- **2.0.0** — PHP >= 8.2, Symfony ^7.4, `ext-curl` declared; return types throughout; `FontsDb::loadDistantFonts()`; the `GooglefontsProvider` API key is optional (falls back to `GOOGLE_FONTS_API_KEY`, `symfony/dotenv` suggested); `Provider::fecthInfos()` renamed `fetchInfos()` and made abstract with `fetchList()`; test suite.
+See [CHANGELOG.md](CHANGELOG.md); [UPGRADE.md](UPGRADE.md) lists what 3.0.0 changes.
 
 ## License
 
