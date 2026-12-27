@@ -32,6 +32,10 @@ PHP 8.2 to 8.4. How to move: [UPGRADE.md](UPGRADE.md).
 
 - PHPUnit 13.
 
+## 2.2.1 — 2026-12-27
+
+- **Fixed**: `install()` failed for every new font whose provider only has the TTF (Google Fonts): the conversion looked for the file in the wrong folder.
+
 ## 2.2.0 — 2026-12-20
 
 PHP 8.2 to 8.6 compatibility; still `php >=8.2`. Read [UPGRADE.md](UPGRADE.md) for what 3.0.0 changes.
