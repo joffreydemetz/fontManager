@@ -10,6 +10,7 @@ use JDZ\FontManager\Exceptions\FontException;
 use JDZ\FontManager\Exceptions\FontNotAvailableException;
 use JDZ\FontManager\Exceptions\VariantNotAvailableException;
 use JDZ\FontManager\Tests\Support\FakeProvider;
+use JDZ\FontManager\Tests\Support\FakePyftsubset;
 use JDZ\FontManager\Tests\Support\Files;
 use JDZ\FontManager\Tests\Support\LocalFontsDb;
 use Symfony\Component\Yaml\Yaml;
@@ -793,6 +794,32 @@ class FontsDbTest extends TestCase
             'a file:// URL' => ['file://{path}'],
             'an http:// URL' => ['http://example.com/open-sans.ttf'],
         ];
+    }
+
+    /**
+     * The conversion looked for the ttf in "/700italic/", the folder of the variant not being
+     * set yet: no font of a provider that only has the ttf (Google Fonts) could be installed.
+     */
+    public function testInstallConvertsTheTtfOfANewVariant(): void
+    {
+        $provider = new FakeProvider(
+            [self::catalogFont('open-sans', 'Open Sans', ['700italic'])],
+            ['open-sans' => self::infos('open-sans', 'Open Sans', ['700italic' => ['italic', '700', ['ttf' => $this->remoteFile('open-sans.ttf', 'ttf bytes')]]])],
+        );
+        $pyftsubset = new FakePyftsubset($this->root . '/bin');
+        $pyftsubset->works();
+        $db = (new LocalFontsDb($this->fontsPath))->addProvider($provider)->load();
+
+        try {
+            $db->install('Open Sans/700italic@latin');
+        } finally {
+            $pyftsubset->restore();
+        }
+
+        $font = $db->get('Open Sans/700italic');
+        $this->assertIsObject($font);
+        $this->assertSame(['ttf', 'woff', 'woff2'], array_keys($font->files));
+        $this->assertSame('converted ttf bytes', file_get_contents($font->files['woff2']));
     }
 
     /**

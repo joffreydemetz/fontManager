@@ -316,6 +316,8 @@ class FontsDb
     } else {
       $variantData->family = $variantData->family ?? $font->getFamily();
       $fontVariant = $this->createFontVariant($variantData);
+      // the conversion in check() reads the ttf from the variant's folder
+      $fontVariant->setBasePath($font->getPath());
     }
 
     $basePath = $this->fontsPath . '/' . $font->getId() . '/' . $fontVariant->getId() . '/';
