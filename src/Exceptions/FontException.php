@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 /**
  * (c) Joffrey Demetz <joffrey.demetz@gmail.com>
  *
@@ -21,15 +23,16 @@ class FontException extends \Exception
     protected string|int|null $fontWeight = null;
     protected ?string $fontStyle = null;
     protected ?string $fontVariant = null;
+
+    /** @var array<string>|null */
     protected ?array $fontSubsets = null;
+
     protected bool $distantLoaded = false;
 
     /**
      * Whether the providers' catalogs were loaded when it was thrown.
-     *
-     * @return $this
      */
-    public function setDistantLoaded(bool $distantLoaded = true)
+    public function setDistantLoaded(bool $distantLoaded = true): static
     {
         $this->distantLoaded = $distantLoaded;
         return $this;
@@ -39,15 +42,14 @@ class FontException extends \Exception
      * The font asked for, shown by getFontError().
      *
      * @param array<string>|null $fontSubsets
-     * @return $this
      */
     public function setFontData(
         string $fontFamily,
-        ?string $fontWeight = null,
+        string|int|null $fontWeight = null,
         ?string $fontStyle = null,
         ?string $fontVariant = null,
         ?array $fontSubsets = null,
-    ) {
+    ): static {
         $this->fontFamily = $fontFamily;
         $this->fontWeight = $fontWeight;
         $this->fontStyle = $fontStyle;
@@ -73,7 +75,6 @@ class FontException extends \Exception
         if ($this->fontSubsets) {
             $data[] = 'Subsets: ' . implode(',', $this->fontSubsets);
         }
-        // $data always holds the family line (the empty-list branch could not happen)
         return $this->errorMessage . ' .. '
             . $this->message
             . "\n" . implode(' - ', $data);

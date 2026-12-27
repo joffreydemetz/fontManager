@@ -18,7 +18,7 @@ composer require jdz/fontmanager
 
 ## Requirements
 
-- PHP 8.2 or higher (tested on PHP 8.2 to 8.6)
+- PHP 8.5 or higher (tested on 8.5 and 8.6); on PHP 8.2 to 8.4, use the 2.2 line (`^2.2`)
 - `ext-curl` (fetching font lists and files from the providers)
 - `symfony/yaml` ^7.4.23
 - `symfony/filesystem` ^7.4.23
@@ -56,8 +56,8 @@ try {
 }
 
 $font = $fontsDb->get('Roboto', 'light', null, $subsets);
-// (object) [id, family, style, weight, display, version, local,
-//           files => ['ttf' => '…', 'woff2' => '…', 'woff' => '…']]
+// a FontFace: id, family, style, weight, display, version, local,
+//             files => ['ttf' => '…', 'woff2' => '…', 'woff' => '…']
 // or false when the variant is not installed
 ```
 
@@ -78,19 +78,17 @@ Every query method takes `(string $family, string|int|null $weight = null, ?stri
 | Method | Description |
 |---|---|
 | `__construct(string $fontsPath, array $formats = ['ttf', 'woff2', 'woff'])` | The fonts folder and the formats every installed variant must have |
-| `addProvider(Provider $provider): self` | Register a remote font provider |
-| `load(bool $prefetch = false): self` | Index `fonts.yml` and the font folders; `true` also loads the provider catalogs and saves |
+| `addProvider(ProviderInterface $provider): self` | Register a remote font provider |
+| `load(bool $prefetch = false): self` | Index `fonts.yml` and the font folders, creating the missing WOFF / WOFF2; `true` also loads the provider catalogs and saves |
 | `loadDistantFonts(bool $save = false): self` | Load the provider catalogs (once) |
 | `isAvailable(...): bool` | The font is known, the variant and subsets exist |
-| `isInstalled(...): bool` | Available, and its files are present in every format \* |
-| `check(...): void` | Same as `isInstalled()`, but throws a `FontException` subclass saying what is missing \* |
-| `install(...): void` | Download the variant's TTF from the first provider that has it (`https://` only), generate the missing formats, save the index |
-| `has(...): bool` / `get(...): object\|false` | Whether an installed variant exists / its data and file paths \* |
+| `isInstalled(...): bool` | Available, and its files are present in every format |
+| `check(...): void` | Same as `isInstalled()`, but throws a `FontException` subclass saying what is missing |
+| `install(...): void` | Create the formats a variant lacks when its TTF is there; otherwise download its files from the first provider that has it (`https://` only), generate the missing formats, save the index |
+| `has(...): bool` / `get(...): FontFace\|false` | Whether an installed variant exists / its data and file paths |
 | `save(): void` | Write the YAML index files (also called on destruct; a failed save there is a warning) |
 
-\* These queries are not read-only: when a variant has its TTF but lacks a WOFF or WOFF2 asked
-for in `$formats`, they create it with `pyftsubset` on the way, as `load()` does for every
-variant it indexes. 3.0.0 separates the two (see [UPGRADE.md](UPGRADE.md)).
+Only `load()` and `install()` run `pyftsubset`; every other method just looks at the files.
 
 `install()` copies a font file only from an `https://` location: a provider answer that names a
 local path, `file://` or `http://` throws a `FontException` before anything is copied. Files and
@@ -102,7 +100,7 @@ indexes are written `0644`. Provider requests time out after 5 s to connect and 
 |---|---|
 | `GooglefontsProvider(?string $googleFontsApiKey = null)` | Google Fonts Developer API (`https://www.googleapis.com/webfonts/v1/webfonts`); without an argument the key is read from `$_ENV['GOOGLE_FONTS_API_KEY']` |
 | `MrandtlfProvider` | google-webfonts-helper API (`https://gwfh.mranftl.com/api/fonts`) |
-| `Provider` | Abstract base: implement `fetchList(): array` and `fetchInfos(string $id, string $family): object\|false` to add a source |
+| `Provider` | Abstract base: implement `fetchList(): array` and `fetchInfos(string $id, string $family): object\|false` to add a source; `list()` and `infos()` turn what they return into `ProviderFont` and `ProviderVariant` objects |
 
 ### Exceptions (`JDZ\FontManager\Exceptions\`)
 
@@ -135,7 +133,7 @@ composer test
 
 ## Changelog
 
-See [CHANGELOG.md](CHANGELOG.md); [UPGRADE.md](UPGRADE.md) lists what 3.0.0 changes.
+See [CHANGELOG.md](CHANGELOG.md); [UPGRADE.md](UPGRADE.md) shows how to move from 2.x to 3.0.0.
 
 ## License
 

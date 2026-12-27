@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace JDZ\FontManager\Tests\General;
 
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -82,13 +84,15 @@ class FontVariantTest extends TestCase
                     'ttf' => '/fonts/roboto/700italic/roboto-700italic.ttf',
                     'woff2' => '/fonts/roboto/700italic/roboto-700italic.woff2',
                 ],
+                'version' => '',
+                'local' => false,
             ],
             get_object_vars($this->variant->toFont()),
         );
     }
 
     /**
-     * Every row has the woff / woff2 its formats ask for: check() never shells out to pyftsubset here.
+     * check() only looks at the files recorded.
      */
     #[DataProvider('completeVariants')]
     public function testCheckMarksACompleteVariantInstalled(array $files, array $formats): void
@@ -98,7 +102,7 @@ class FontVariantTest extends TestCase
             $this->variant->addFile($ext, $file);
         }
 
-        $this->variant->check('roboto', $formats, ['latin']);
+        $this->variant->check($formats);
 
         $this->assertSame([true, $files], [$this->variant->isInstalled(), $this->variant->getFiles()]);
     }
@@ -120,7 +124,7 @@ class FontVariantTest extends TestCase
             $this->variant->addFile($ext, $file);
         }
 
-        $e = $this->thrownBy(fn() => $this->variant->check('roboto', $formats));
+        $e = $this->thrownBy(fn() => $this->variant->check($formats));
 
         $this->assertSame([FontException::class, $message, false], [$e::class, $e->getMessage(), $this->variant->isInstalled()]);
     }
@@ -185,11 +189,33 @@ class FontVariantTest extends TestCase
     {
         $variant = self::converting(true);
 
-        $variant->check('open-sans', ['ttf', 'woff2', 'woff'], $subsets);
+        $variant->convert('open-sans', ['ttf', 'woff2', 'woff'], $subsets);
+        $variant->check(['ttf', 'woff2', 'woff']);
 
         $this->assertSame([['open-sans-regular.woff', $range, 'woff'], ['open-sans-regular.woff2', $range, 'woff2']], $variant->conversions);
         $this->assertSame(['ttf' => 'open-sans-regular.ttf', 'woff' => 'open-sans-regular.woff', 'woff2' => 'open-sans-regular.woff2'], $variant->getFiles());
         $this->assertTrue($variant->isInstalled());
+    }
+
+    /** 3.0.0: checking a variant creates nothing (it converted what was missing). */
+    public function testCheckConvertsNothing(): void
+    {
+        $variant = self::converting(true);
+
+        $e = $this->thrownBy(fn() => $variant->check(['ttf', 'woff']));
+
+        $this->assertSame(['Missing woff format file', []], [$e->getMessage(), $variant->conversions]);
+    }
+
+    public function testConvertLeavesAloneAVariantWithoutATtfOrWithTheFormat(): void
+    {
+        $variant = self::converting(true);
+        $variant->addFile('woff', 'mine.woff')->convert('open-sans', ['ttf', 'woff']);
+        $this->assertSame([[], 'mine.woff'], [$variant->conversions, $variant->getFile('woff')]);
+
+        $empty = new FontVariant();
+        $empty->convert('open-sans', ['ttf', 'woff']);
+        $this->assertSame([], $empty->getFiles());
     }
 
     /**
@@ -200,7 +226,8 @@ class FontVariantTest extends TestCase
     {
         $variant = self::converting(false);
 
-        $e = $this->thrownBy(fn() => $variant->check('open-sans', ['ttf', 'woff']));
+        $variant->convert('open-sans', ['ttf', 'woff']);
+        $e = $this->thrownBy(fn() => $variant->check(['ttf', 'woff']));
 
         $this->assertSame([FontException::class, 'Missing woff format file'], [$e::class, $e->getMessage()]);
         $this->assertSame(['ttf' => 'open-sans-regular.ttf'], $variant->getFiles());

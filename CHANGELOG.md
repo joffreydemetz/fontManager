@@ -2,6 +2,36 @@
 
 All notable changes to `jdz/fontmanager`. Versions follow [semantic versioning](https://semver.org/).
 
+## 3.0.0 — 2026-12-27
+
+PHP >= 8.5, tested on 8.5 and 8.6. The font folder does not change. The 2.2 line stays open for fixes on
+PHP 8.2 to 8.4. How to move: [UPGRADE.md](UPGRADE.md).
+
+### Fixed
+
+- `install()` failed for every new font whose provider only has the TTF (Google Fonts): the conversion
+  looked for the file in the wrong folder.
+
+### Changed
+
+- `has()`, `isInstalled()`, `check()` and `get()` only look. They ran `pyftsubset` when a WOFF or WOFF2 was
+  missing; `load()` and `install()` still do.
+- `install()` creates the missing formats of a variant that has its TTF without asking a provider.
+- `FontsDb::get()` returns a `FontFace`, the providers `ProviderFont` and `ProviderVariant`: read-only
+  objects with the same properties as the `stdClass` ones.
+- `FontVariant::check()` takes the formats only; the conversion is `FontVariant::convert()`.
+- `addProvider()` takes any `ProviderInterface`.
+- The fluent setters of the exceptions declare `: static`; `setFontData()` takes the weight as an int too.
+- `declare(strict_types=1)` in every file.
+
+### Removed
+
+- `Provider::getFont()`.
+
+### Tests
+
+- PHPUnit 13.
+
 ## 2.2.0 — 2026-12-20
 
 PHP 8.2 to 8.6 compatibility; still `php >=8.2`. Read [UPGRADE.md](UPGRADE.md) for what 3.0.0 changes.

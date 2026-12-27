@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 /**
  * (c) Joffrey Demetz <joffrey.demetz@gmail.com>
  *
@@ -9,12 +11,10 @@
 
 namespace JDZ\FontManager;
 
-use JDZ\FontManager\Font;
-use JDZ\FontManager\FontVariant;
 use JDZ\FontManager\Exceptions\FontException;
 use JDZ\FontManager\Exceptions\FontNotAvailableException;
 use JDZ\FontManager\Exceptions\VariantNotAvailableException;
-use JDZ\FontManager\Providers\Provider;
+use JDZ\FontManager\Providers\ProviderInterface;
 use Symfony\Component\Yaml\Yaml;
 use Symfony\Component\Filesystem\Filesystem;
 
@@ -22,20 +22,27 @@ use Symfony\Component\Filesystem\Filesystem;
  * A local web-font folder indexed in YAML (fonts.yml, one font.yml per font and per
  * variant), filled from remote providers.
  *
- * The queries that look at installed files (isInstalled(), has(), get(), check()) and
- * load() create a missing woff / woff2 with pyftsubset when a variant has its ttf.
+ * load() and install() create a missing woff / woff2 with pyftsubset when a variant has its
+ * ttf; the queries (isAvailable(), isInstalled(), has(), get(), check()) only look.
  *
  * @author  Joffrey Demetz <joffrey.demetz@gmail.com>
  */
 class FontsDb
 {
-    /** The mode of the font files and indexes written: readable data, not executables (was 0755). */
+    /** The mode of the font files and indexes written: readable data, not executables. */
     public const FILE_MODE = 0644;
 
     private string $fontsPath;
+
+    /** @var array<string> */
     private array $formats;
+
+    /** @var list<ProviderInterface> */
     private array $providers = [];
+
+    /** @var array<string, Font> keyed by font id */
     private array $fonts = [];
+
     private bool $distantLoaded = false;
     private bool $loaded = false;
 
@@ -52,9 +59,8 @@ class FontsDb
     }
 
     /**
-     * Saves the index, once it was loaded: an index never loaded (or whose load
-     * failed) used to be rewritten as an empty list. A failed save is a warning: an
-     * exception thrown out of a destructor is a fatal error at shutdown.
+     * Saves the index, once it was loaded. A failed save is a warning: an exception thrown
+     * out of a destructor is a fatal error at shutdown.
      */
     public function __destruct()
     {
@@ -70,15 +76,14 @@ class FontsDb
     /**
      * Adds a remote catalog; install() asks them in the order added.
      */
-    public function addProvider(Provider $provider): self
+    public function addProvider(ProviderInterface $provider): self
     {
         $this->providers[] = $provider;
         return $this;
     }
 
     /**
-     * Reads the index and the font folders (creating missing woff / woff2, see the class
-     * doc); with $prefetch, also the providers' catalogs, then saves.
+     * Reads the index and the font folders, creating the missing woff / woff2; with $prefetch, also the providers' catalogs, then saves.
      *
      * @throws \RuntimeException  when the fonts folder does not exist
      * @throws \Exception  when a YAML file cannot be parsed
@@ -119,6 +124,8 @@ class FontsDb
      * - font exists in local database
      * - variant is available
      * - subsets are available
+     *
+     * @param array<string>|null $subsets
      */
     public function isAvailable(string $family, string|int|null $weight = null, ?string $style = null, ?array $subsets = null): bool
     {
@@ -152,7 +159,8 @@ class FontsDb
      *   - subsets are available
      * - font variant exists
      * - font variant is installed
-     * A missing woff / woff2 is created on the way (pyftsubset).
+     *
+     * @param array<string>|null $subsets
      */
     public function isInstalled(string $family, string|int|null $weight = null, ?string $style = null, ?array $subsets = null): bool
     {
@@ -174,8 +182,7 @@ class FontsDb
 
         // check if the font variant is installed properly
         try {
-            $this->fonts[$id]->getFontVariant($variantId)
-              ->check($family, $this->formats, $subsets);
+            $this->fonts[$id]->getFontVariant($variantId)->check($this->formats);
         } catch (\Throwable $e) {
             return false;
         }
@@ -189,8 +196,9 @@ class FontsDb
     }
 
     /**
-     * Check if requested font variant is available and installed (a missing woff / woff2
-     * is created on the way)
+     * Check if requested font variant is available and installed
+     *
+     * @param array<string>|null $subsets
      * @throws  FontException
      */
     public function check(string $family, string|int|null $weight = null, ?string $style = null, ?array $subsets = null): void
@@ -221,14 +229,14 @@ class FontsDb
         }
 
         // check the font variant files
-        // @throws FontExcepton when a required file is missing
-        $this->fonts[$id]->getFontVariant($variantId)
-          ->check($family, $this->formats, $subsets);
+        // @throws FontException when a required file is missing
+        $this->fonts[$id]->getFontVariant($variantId)->check($this->formats);
     }
 
     /**
      * Install a font
      * - check if the font is already installed
+     * - create the formats it lacks, when it has its ttf
      * - ignore local fonts
      * - fetch font infos from providers
      * - check if the variant is available
@@ -236,6 +244,8 @@ class FontsDb
      * - check evrything is ok
      * - save the YML files
      * A provider file location that is not https:// is refused before anything is copied.
+     *
+     * @param array<string>|null $subsets
      * @throws FontException
      */
     public function install(string $family, string|int|null $weight = null, ?string $style = null, ?array $subsets = null): void
@@ -249,8 +259,18 @@ class FontsDb
 
         list($family, $id, $weight, $style, $variantId, $subsets) = $this->parseQueryParams($family, $weight, $style, $subsets);
 
-        // unknown locally: ask the providers once before giving up (a caller that
-        // never ran loadDistantFonts() used to hit an undefined key here)
+        // its ttf is there but a format is missing: its conversion failed at load(), or needs
+        // these subsets. No provider is needed for that
+        if ($this->isAvailable($family, $weight, $style, $subsets) && $this->fonts[$id]->hasFontVariant($variantId)) {
+            try {
+                $this->complete($this->fonts[$id], $this->fonts[$id]->getFontVariant($variantId), $subsets);
+                return;
+            } catch (FontException) {
+                // no ttf, or pyftsubset is not there: the provider's files may do
+            }
+        }
+
+        // unknown locally: ask the providers once before giving up
         if (!isset($this->fonts[$id]) && false === $this->distantLoaded) {
             $this->loadDistantFonts();
         }
@@ -269,7 +289,7 @@ class FontsDb
               ->setFontData($family, $weight, $style, $variantId, $subsets);
         }
 
-        // a subset the font does not have (install() used to return quietly)
+        // a subset the font does not have
         $font->checkAvailableSubsets($subsets);
 
         $infos = false;
@@ -286,44 +306,33 @@ class FontsDb
               ->setFontData($family, $weight, $style, $variantId, $subsets);
         }
 
-        if (!in_array($variantId, $infos->variants)) {
+        if (!isset($infos->fontVariants[$variantId])) {
             throw (new VariantNotAvailableException())
               ->setFontData($family, $weight, $style, $variantId, $subsets)
               ->setAvailableVariants($this->fonts[$id]->getAvailableVariants());
         }
 
         $variantData = $infos->fontVariants[$variantId];
+        $distantId = $variantData->id ?: $this->formatVariantId($variantData->weight, $variantData->style);
 
-        if ('' === $variantData->id) {
-            $variantData->id = $this->formatVariantId($variantData->weight, $variantData->style);
-
-            if ('' === $variantData->id) {
-                $variantData->id = $this->formatFamilyId($variantData->family);
-            }
-        }
-
-        if (true === $font->hasFontVariant($variantData->id)) {
-            $fontVariant = $font->getFontVariant($variantData->id);
-
-            try {
-
-                $fontVariant->check($font->getId(), $this->formats, $subsets);
-                // already has all the needed the files
-                return;
-            } catch (\Throwable $e) {
-                // missing files
-            }
+        if ($font->hasFontVariant($distantId)) {
+            $fontVariant = $font->getFontVariant($distantId);
         } else {
-            $variantData->family = $variantData->family ?? $font->getFamily();
-            $fontVariant = $this->createFontVariant($variantData);
+            $fontVariant = (new FontVariant())->sets([
+                'id' => $distantId,
+                'family' => $font->getFamily(),
+                'style' => $variantData->style,
+                'weight' => $variantData->weight,
+                'display' => $variantData->display,
+            ]);
+            // the conversion below reads the ttf from the variant's folder
+            $fontVariant->setBasePath($font->getPath());
         }
-
-        $basePath = $this->fontsPath . '/' . $font->getId() . '/' . $fontVariant->getId() . '/';
 
         // https:// only, checked before anything is copied: a spoofed provider answer naming
         // a local path or file:// would copy a local file into the fonts folder
         foreach ($variantData->files as $ext => $distFile) {
-            if (in_array($ext, $this->formats) && false === $fontVariant->hasFile($ext) && false === $this->isAllowedSource((string) $distFile)) {
+            if (in_array($ext, $this->formats) && false === $fontVariant->hasFile($ext) && false === $this->isAllowedSource($distFile)) {
                 throw (new FontException('Font file refused, it is not an https:// URL: ' . $distFile))
                   ->setFontData($family, $weight, $style, $variantId, $subsets);
             }
@@ -339,16 +348,16 @@ class FontsDb
                 continue;
             }
 
-            $basePath = $this->fontsPath . '/' . $font->getId() . '/' . $fontVariant->getId() . '/';
-            $filename = $font->getId() . '-' . $fontVariant->getId();
+            $filename = $font->getId() . '-' . $fontVariant->getId() . '.' . $ext;
+            $path = $this->fontsPath . '/' . $font->getId() . '/' . $fontVariant->getId() . '/' . $filename;
 
             $fs = new Filesystem();
-            $fs->copy($distFile, $basePath . $filename . '.' . $ext);
-            $fs->chmod($basePath . $filename . '.' . $ext, self::FILE_MODE);
-            $fontVariant->addFile($ext, $filename . '.' . $ext);
+            $fs->copy($distFile, $path);
+            $fs->chmod($path, self::FILE_MODE);
+            $fontVariant->addFile($ext, $filename);
         }
 
-        $fontVariant->check($font->getId(), $this->formats, $subsets);
+        $this->complete($font, $fontVariant, $subsets);
 
         $font->addFontVariant($fontVariant);
         $fontVariant->isInstalled(true);
@@ -358,12 +367,12 @@ class FontsDb
     }
 
     /**
-     * Get a FontVariant object
-     * - font variant properties
-     * - font variant format files paths
-     * False when it is not installed (see has()).
+     * An installed variant: its properties and the path of each file. False when it is not
+     * installed (see has()).
+     *
+     * @param array<string>|null $subsets
      */
-    public function get(string $family, string|int|null $weight = null, ?string $style = null, ?array $subsets = null): object|false
+    public function get(string $family, string|int|null $weight = null, ?string $style = null, ?array $subsets = null): FontFace|false
     {
         if (false === $this->has($family, $weight, $style, $subsets)) {
             return false;
@@ -375,8 +384,7 @@ class FontsDb
     }
 
     /**
-     * Whether the font variant is installed (isInstalled(), so a missing woff / woff2 is
-     * created on the way).
+     * Whether the font variant is installed (see isInstalled()).
      *
      * @param array<string>|null $subsets
      */
@@ -428,10 +436,8 @@ class FontsDb
 
     private function loadFromYml(): void
     {
-        $fonts = (array) $this->getYaml($this->fontsPath . '/fonts.yml');
-
-        foreach ($fonts as $font) {
-            $this->createFont((object) $font);
+        foreach ($this->getYaml($this->fontsPath . '/fonts.yml') as $font) {
+            $this->createFont((array) $font);
         }
     }
 
@@ -448,8 +454,6 @@ class FontsDb
                 continue;
             }
 
-            $fontData = (object) $fontData;
-
             $font = $this->createFont($fontData);
 
             foreach (new \DirectoryIterator($folderFI->getPathname() . '/') as $fontFI) {
@@ -463,25 +467,18 @@ class FontsDb
                     continue;
                 }
 
-                $variantData = (object) $variantData;
-                $variantData->weight = $variantData->weight ?? '';
-                $variantData->style = $variantData->style ?? '';
-                $variantData->family = $variantData->family ?? $font->getFamily();
-                unset($variantData->filename);
+                $variant = (new FontVariant())->sets([
+                    'id' => $variantData['id'] ?? '',
+                    'family' => $variantData['family'] ?? $font->getFamily(),
+                    'style' => $variantData['style'] ?? '',
+                    'weight' => $variantData['weight'] ?? '',
+                    'display' => $variantData['display'] ?? '',
+                ]);
 
-                $variantData->id = (string) ($variantData->id ?? '');
-                $variantData->weight = (string) $variantData->weight;
-                $variantData->style = (string) $variantData->style;
-
-                if ('' === $variantData->id) {
-                    $variantData->id = $this->formatVariantId($variantData->weight, $variantData->style);
-
-                    if ('' === $variantData->id) {
-                        $variantData->id = $this->formatFamilyId($variantData->family);
-                    }
+                if ('' === $variant->getId()) {
+                    $face = $variant->toFont();
+                    $variant->sets(['id' => $this->formatVariantId($face->weight, $face->style)]);
                 }
-
-                $variant = $this->createFontVariant($variantData);
 
                 foreach (new \DirectoryIterator($fontFI->getPathname() . '/') as $variantFI) {
                     if (true === $variantFI->isDot() || true === $variantFI->isDir() || 'font.yml' === $variantFI->getFilename()) {
@@ -493,9 +490,10 @@ class FontsDb
                 $font->addFontVariant($variant);
 
                 try {
-                    $variant->check($font->getId(), $this->formats);
+                    $this->complete($font, $variant);
                     $font->isInstalled(true);
-                } catch (\Throwable $e) {
+                } catch (FontException) {
+                    // incomplete: check() says what is missing
                 }
             }
 
@@ -510,15 +508,17 @@ class FontsDb
         }
 
         foreach ($this->providers as $provider) {
-            $fonts = $provider->list();
+            foreach ($provider->list() as $fontData) {
+                $font = $this->fonts[$fontData->id] ?? $this->createFont([
+                    'id' => $fontData->id,
+                    'family' => $fontData->family,
+                    'version' => $fontData->version,
+                    'category' => $fontData->category,
+                    'lastModified' => $fontData->lastModified,
+                    'variants' => $fontData->variants,
+                    'subsets' => $fontData->subsets,
+                ]);
 
-            foreach ($fonts as $fontData) {
-                if (!isset($this->fonts[$fontData->id])) {
-                    $font = $this->createFont($fontData);
-                    $this->fonts[$font->getId()] = $font;
-                } else {
-                    $font = $this->fonts[$fontData->id];
-                }
                 foreach ($fontData->variants as $variant) {
                     $font->addVariant($variant);
                 }
@@ -528,79 +528,64 @@ class FontsDb
         $this->distantLoaded = true;
     }
 
-    private function createFont(object $fontData): Font
+    /**
+     * Creates the formats the variant lacks, then checks it has them all.
+     *
+     * @param array<string> $subsets
+     * @throws FontException  when it does not
+     */
+    private function complete(Font $font, FontVariant $variant, array $subsets = []): void
     {
-        if (isset($this->fonts[$fontData->id])) {
-            return $this->fonts[$fontData->id];
-        }
+        $variant->convert($font->getId(), $this->formats, $subsets);
+        $variant->check($this->formats);
+    }
 
-        if (empty($fontData->version)) {
-            $fontData->version = 'V1';
-        }
-
-        $font = new Font();
-
-        $font->sets([
-            'local' => $fontData->local ?? false,
-            'id' => $fontData->id,
-            'family' => $fontData->family,
-            'version' => $fontData->version,
-            'category' => $fontData->category ?? '',
-            'lastModified' => $fontData->lastModified ?? '',
-            'variants' =>  $fontData->variants ?? [],
-            'subsets' => $fontData->subsets ?? [],
+    /**
+     * The font of this id, added to the index when it is not there yet.
+     *
+     * @param array<mixed> $fontData
+     */
+    private function createFont(array $fontData): Font
+    {
+        $font = (new Font())->sets([
+            'local' => $fontData['local'] ?? false,
+            'id' => $fontData['id'] ?? '',
+            'family' => $fontData['family'] ?? '',
+            'version' => ($fontData['version'] ?? '') ?: 'V1',
+            'category' => $fontData['category'] ?? '',
+            'lastModified' => $fontData['lastModified'] ?? '',
+            'variants' => $fontData['variants'] ?? [],
+            'subsets' => $fontData['subsets'] ?? [],
         ]);
 
         $font->setBasePath($this->fontsPath);
-        $font->checkId();
 
-        if (isset($this->fonts[$font->getId()])) {
-            return $this->fonts[$font->getId()];
-        }
-
-        $this->fonts[$font->getId()] = $font;
-
-        return $font;
+        return $this->fonts[$font->getId()] ??= $font;
     }
 
-    private function createFontVariant(object $variantData): FontVariant
-    {
-        $variant = new FontVariant();
-
-        $variant->sets([
-            'id' => $variantData->id,
-            'family' => $variantData->family,
-            'style' => $variantData->style ?? 'normal',
-            'weight' => $variantData->weight ?? '',
-            'display' => $variantData->display ?? '',
-        ]);
-
-        return $variant;
-    }
-
+    /**
+     * The content of a YAML file, empty when there is none.
+     *
+     * @return array<mixed>
+     * @throws \Exception  when it cannot be parsed
+     */
     private function getYaml(string $path): array
     {
-        $data = [];
-
-        if (\file_exists($path)) {
-            try {
-                $data = Yaml::parseFile($path);
-                if (empty($data)) {
-                    $data = [];
-                }
-            } catch (\Throwable $e) {
-                throw new \Exception('Unable to parse the YAML file in ' . $path . ' .. ' . $e->getMessage());
-            }
+        if (!\file_exists($path)) {
+            return [];
         }
 
-        return $data;
+        try {
+            return (array) (Yaml::parseFile($path) ?: []);
+        } catch (\Throwable $e) {
+            throw new \Exception('Unable to parse the YAML file in ' . $path . ' .. ' . $e->getMessage());
+        }
     }
 
     private function dumpYaml(string $path, mixed $data, int $maxLevel = 3): void
     {
         try {
             $fs = new Filesystem();
-            // the inline level goes to Yaml::dump() (it went to dumpFile(), which ignored it)
             $fs->dumpFile($path, Yaml::dump((array) $data, $maxLevel));
             $fs->chmod($path, self::FILE_MODE);
         } catch (\Throwable $e) {
@@ -616,6 +601,12 @@ class FontsDb
         return \str_starts_with(\strtolower($file), 'https://');
     }
 
+    /**
+     * [family name, font id, weight, style, variant id, subsets] of a query.
+     *
+     * @param array<string>|null $subsets
+     * @return array{string, string, string|null, string|null, string, array<string>}
+     */
     private function parseQueryParams(string $family, string|int|null $weight = null, ?string $style = null, ?array $subsets = null): array
     {
         // extract subsets from family
@@ -646,7 +637,7 @@ class FontsDb
         }
 
         switch ($weight) {
-            // the CSS names: extra-light is 200, extra-bold 800 (they read as 100 / 900)
+            // the CSS names
             case 'extralight':
                 $weight = '200';
                 break;
@@ -691,7 +682,7 @@ class FontsDb
 
     private function formatVariantId(string $weight, string $style): string
     {
-        // no weight is the normal one ('' with a style 'normal' used to give '')
+        // no weight is the normal one
         if ('' === $weight) {
             $weight = '400';
         }

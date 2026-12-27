@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 /**
  * (c) Joffrey Demetz <joffrey.demetz@gmail.com>
  *
@@ -8,8 +10,6 @@
  */
 
 namespace JDZ\FontManager\Providers;
-
-use JDZ\FontManager\Providers\Provider;
 
 /**
  * The google-webfonts-helper API (gwfh.mranftl.com): no key, every format.
@@ -26,8 +26,7 @@ class MrandtlfProvider extends Provider
      * The catalog.
      *
      * @return array<object>
-     * @throws \Exception  when the API answers nothing, or anything but a list (an
-     *                     unreadable answer used to give an empty catalog without a word)
+     * @throws \Exception  when the API answers nothing, or anything but a list
      */
     protected function fetchList(): array
     {
@@ -47,8 +46,7 @@ class MrandtlfProvider extends Provider
     }
 
     /**
-     * One font with the files of every format per variant. The request has the same
-     * options as the catalog's (it had no timeout), the id URL-encoded.
+     * One font with the files of every format per variant.
      */
     protected function fetchInfos(string $id, string $family): object|false
     {
@@ -60,7 +58,7 @@ class MrandtlfProvider extends Provider
 
         $infos = \json_decode($result);
 
-        // anything but a JSON object is no font (the cast object was never empty)
+        // anything but a JSON object is no font
         if (!\is_object($infos)) {
             return false;
         }
@@ -76,27 +74,24 @@ class MrandtlfProvider extends Provider
 
             $variants[] = $variantId;
 
+            $files = [];
+            foreach (['ttf', 'woff', 'woff2', 'eot', 'svg'] as $format) {
+                if (!empty($variantInfos->$format)) {
+                    $files[$format] = $variantInfos->$format;
+                }
+            }
+
             $fontVariants[$variantId] = $this->formatFontVariant((object) [
                 'id' => $variantId,
-                'family' => $family,
                 'weight' => $weight,
                 'style' => $style,
+                'files' => $files,
             ]);
-
-            foreach (['ttf', 'woff', 'woff2', 'eot', 'svg'] as $format) {
-                if (empty($variantInfos->$format)) {
-                    continue;
-                }
-
-                $fontVariants[$variantId]->files[$format] = $variantInfos->$format;
-            }
         }
 
         $infos->variants = $variants;
+        $infos->fontVariants = $fontVariants;
 
-        $font = $this->formatFont($infos);
-        $font->fontVariants = $fontVariants;
-
-        return $font;
+        return $infos;
     }
 }

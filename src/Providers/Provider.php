@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 /**
  * (c) Joffrey Demetz <joffrey.demetz@gmail.com>
  *
@@ -8,8 +10,6 @@
  */
 
 namespace JDZ\FontManager\Providers;
-
-use JDZ\FontManager\Providers\ProviderInterface;
 
 /**
  * A remote font catalog: list() the fonts it has, infos() the files of one of them.
@@ -27,17 +27,17 @@ abstract class Provider implements ProviderInterface
     protected string $providerUrl;
 
     /**
-     * The provider's catalog, keyed by font id: id, family, version, lastModified,
-     * category, variants, subsets.
+     * The provider's catalog, keyed by font id.
      *
-     * @return array<string, object>
+     * @return array<string, ProviderFont>
      * @throws \Exception  when the catalog cannot be fetched or read
      */
     public function list(): array
     {
         $fonts = [];
         foreach ($this->fetchList() as $item) {
-            $fonts[$item->id] = $this->formatFont($item);
+            $font = $this->formatFont($item);
+            $fonts[$font->id] = $font;
         }
 
         return $fonts;
@@ -47,7 +47,7 @@ abstract class Provider implements ProviderInterface
      * One font with its variants and their remote files (`fontVariants`), false when the
      * provider does not have it or answers nothing usable.
      */
-    public function infos(string $id, string $family): object|false
+    public function infos(string $id, string $family): ProviderFont|false
     {
         if (false === ($data = $this->fetchInfos($id, $family))) {
             return false;
@@ -106,65 +106,49 @@ abstract class Provider implements ProviderInterface
     }
 
     /**
-     * The font stored under the id of $fontData, storing it the first time (it stored a
-     * font only when its id was already known, then read an undefined key).
-     *
-     * @param array<string, mixed> $fontData
-     * @deprecated since 2.2.0, removed in 3.0.0: nothing calls it
+     * The font of a raw entry (its `fontVariants` raw too, or already ProviderVariant).
      */
-    protected function getFont(array $fontData): object
+    protected function formatFont(object $data): ProviderFont
     {
-        static $fonts = [];
-
-        $fontData = (object) $fontData;
-
-        if (!isset($fonts[$fontData->id])) {
-            $fonts[$fontData->id] = $fontData;
+        if ($data instanceof ProviderFont) {
+            return $data;
         }
 
-        return $fonts[$fontData->id];
+        return new ProviderFont(
+            id: self::text($data->id ?? null),
+            family: self::text($data->family ?? null),
+            version: self::text($data->version ?? null),
+            lastModified: self::text($data->lastModified ?? null),
+            category: self::text($data->category ?? null),
+            variants: array_map(self::text(...), (array) ($data->variants ?? [])),
+            subsets: array_map(self::text(...), (array) ($data->subsets ?? [])),
+            fontVariants: array_map($this->formatFontVariant(...), (array) ($data->fontVariants ?? [])),
+        );
     }
 
     /**
-     * The provider-neutral font object: id, family, version, lastModified, category, and
-     * variants, subsets, fontVariants when present.
+     * The variant of a raw entry: `id`, and `style`, `weight`, `display`, `files` when it has
+     * them.
      */
-    protected function formatFont(object $data): object
+    protected function formatFontVariant(object $data): ProviderVariant
     {
-        $font = new \stdClass();
-        $font->id = $data->id;
-        $font->family = $data->family;
-        $font->version = $data->version;
-        $font->lastModified = $data->lastModified;
-        $font->category = $data->category;
-
-        if (!empty($data->variants)) {
-            $font->variants = $data->variants;
+        if ($data instanceof ProviderVariant) {
+            return $data;
         }
 
-        if (!empty($data->subsets)) {
-            $font->subsets = $data->subsets;
-        }
-
-        if (!empty($data->fontVariants)) {
-            $font->fontVariants = $data->fontVariants;
-        }
-
-        return $font;
+        return new ProviderVariant(
+            id: self::text($data->id ?? null),
+            style: self::text($data->style ?? 'normal'),
+            weight: self::text($data->weight ?? null),
+            display: self::text($data->display ?? 'swap'),
+            files: array_map(self::text(...), (array) ($data->files ?? [])),
+        );
     }
 
-    /**
-     * The provider-neutral variant object: id, style, weight, display, files (empty).
-     */
-    protected function formatFontVariant(object $data): object
+    /** A value of a provider's JSON as text, '' for anything but a scalar. */
+    private static function text(mixed $value): string
     {
-        $fontVariant = new \stdClass();
-        $fontVariant->id = $data->id;
-        $fontVariant->style = $data->style ?? 'normal';
-        $fontVariant->weight = $data->weight ?? '';
-        $fontVariant->display = $data->display ?? 'swap';
-        $fontVariant->files = [];
-        return $fontVariant;
+        return is_scalar($value) ? (string) $value : '';
     }
 
     /**
@@ -183,7 +167,7 @@ abstract class Provider implements ProviderInterface
             $weight = '400';
             $style = 'italic';
         } elseif (preg_match("/^(\d{3})italic$/", $variant, $m)) {
-            $weight = (string) $m[1];
+            $weight = $m[1];
             $style = 'italic';
         } else {
             $weight = $variant;

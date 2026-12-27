@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 /**
  * (c) Joffrey Demetz <joffrey.demetz@gmail.com>
  *
@@ -9,8 +11,6 @@
 
 namespace JDZ\FontManager\Exceptions;
 
-use JDZ\FontManager\Exceptions\FontException;
-
 /**
  * A weight / style the family does not have.
  *
@@ -19,15 +19,16 @@ use JDZ\FontManager\Exceptions\FontException;
 class VariantNotAvailableException extends FontException
 {
     protected string $errorMessage = 'Font variant not available';
+
+    /** @var array<string> */
     protected array $availableVariants = [];
 
     /**
      * The variants the font has, shown by getFontError().
      *
      * @param array<string> $availableVariants
-     * @return $this
      */
-    public function setAvailableVariants(array $availableVariants)
+    public function setAvailableVariants(array $availableVariants): static
     {
         $this->availableVariants = $availableVariants;
         return $this;

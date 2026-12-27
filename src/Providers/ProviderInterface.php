@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 /**
  * (c) Joffrey Demetz <joffrey.demetz@gmail.com>
  *
@@ -10,6 +12,8 @@
 namespace JDZ\FontManager\Providers;
 
 /**
+ * A remote font catalog.
+ *
  * @author  Joffrey Demetz <joffrey.demetz@gmail.com>
  */
 interface ProviderInterface
@@ -17,12 +21,12 @@ interface ProviderInterface
     /**
      * The catalog, keyed by font id.
      *
-     * @return array<string, object>
+     * @return array<string, ProviderFont>
      */
     public function list(): array;
 
     /**
      * One font with its variants' remote files, or false.
      */
-    public function infos(string $id, string $family): object|false;
+    public function infos(string $id, string $family): ProviderFont|false;
 }

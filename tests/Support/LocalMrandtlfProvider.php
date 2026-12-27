@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace JDZ\FontManager\Tests\Support;
 
 use JDZ\FontManager\Providers\MrandtlfProvider;

@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 require_once realpath(__DIR__ . '/../vendor/autoload.php');
 
 use JDZ\FontManager\FontsDb;
@@ -92,7 +94,10 @@ try {
     );
 
     $fontsDb->addProvider(new \JDZ\FontManager\Providers\MrandtlfProvider());
-    $fontsDb->addProvider(new \JDZ\FontManager\Providers\GooglefontsProvider());
+    // Google refuses a request without a key
+    if ('' !== ($_ENV['GOOGLE_FONTS_API_KEY'] ?? '')) {
+        $fontsDb->addProvider(new \JDZ\FontManager\Providers\GooglefontsProvider());
+    }
 
     echo '***** ' . "\n";
     echo 'Without PREFETCH' . "\n";

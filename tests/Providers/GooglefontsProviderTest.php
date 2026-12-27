@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace JDZ\FontManager\Tests\Providers;
 
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -50,6 +52,7 @@ class GooglefontsProviderTest extends TestCase
                     'category' => 'sans-serif',
                     'variants' => ['300', 'regular', 'italic', '700', '700italic'],
                     'subsets' => ['cyrillic', 'greek', 'latin', 'latin-ext'],
+                    'fontVariants' => [],
                 ],
                 'roboto-mono' => [
                     'id' => 'roboto-mono',
@@ -59,6 +62,7 @@ class GooglefontsProviderTest extends TestCase
                     'category' => 'monospace',
                     'variants' => ['regular', '700'],
                     'subsets' => ['latin'],
+                    'fontVariants' => [],
                 ],
             ],
             Arrays::export($provider->list()),

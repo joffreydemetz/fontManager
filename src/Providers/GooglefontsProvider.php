@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 /**
  * (c) Joffrey Demetz <joffrey.demetz@gmail.com>
  *
@@ -8,8 +10,6 @@
  */
 
 namespace JDZ\FontManager\Providers;
-
-use JDZ\FontManager\Providers\Provider;
 
 /**
  * The Google Fonts Developer API (needs an API key).
@@ -30,7 +30,6 @@ class GooglefontsProvider extends Provider
         if (null === $googleFontsApiKey) {
             $googleFontsApiKey = $_ENV['GOOGLE_FONTS_API_KEY'] ?? '';
         }
-        // URL-encoded (it was concatenated as is)
         $this->providerUrl .= '?key=' . \rawurlencode($googleFontsApiKey);
     }
 
@@ -48,7 +47,7 @@ class GooglefontsProvider extends Provider
             throw new \Exception('Error updating font list from ' . $this->maskedUrl());
         }
 
-        // an API error body (an invalid key) has no items: it used to be a warning and an empty catalog
+        // an API error body (an invalid key) has no items
         $response = \json_decode($result);
         if (!isset($response->items)) {
             throw new \Exception('Error updating font list from ' . $this->maskedUrl());
@@ -109,30 +108,28 @@ class GooglefontsProvider extends Provider
 
             $fontVariants[$variantId] = $this->formatFontVariant((object) [
                 'id' => $variantId,
-                'family' => $family,
                 'weight' => $weight,
                 'style' => $style,
+                'files' => ['ttf' => $filename],
             ]);
-
-            $fontVariants[$variantId]->files['ttf'] = $filename;
         }
 
         $infos->variants = $variants;
-        $font = $this->formatFont($infos);
-        $font->fontVariants = $fontVariants;
-        return $font;
+        $infos->fontVariants = $fontVariants;
+
+        return $infos;
     }
 
     /**
-     * The Referer of the catalog request: the API URL without its query (the API key
-     * travelled in the header too).
+     * The Referer of the catalog request: the API URL without its query, which holds the
+     * API key.
      */
     protected function refererUrl(): string
     {
         return \explode('?', $this->providerUrl, 2)[0];
     }
 
-    /** the provider URL for a message: the API key masked (it used to be printed) */
+    /** The provider URL for a message: the API key masked. */
     private function maskedUrl(): string
     {
         return (string) preg_replace('/([?&]key=)[^&]*/', '$1***', $this->providerUrl);

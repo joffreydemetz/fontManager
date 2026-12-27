@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 /**
  * (c) Joffrey Demetz <joffrey.demetz@gmail.com>
  *
@@ -9,7 +11,6 @@
 
 namespace JDZ\FontManager;
 
-use JDZ\FontManager\FontVariant;
 use JDZ\FontManager\Exceptions\FontException;
 use JDZ\FontManager\Exceptions\VariantNotAvailableException;
 
@@ -26,11 +27,17 @@ class Font implements \JsonSerializable
     private string $version = '';
     private string $lastModified = '';
     private bool $local = false;
+
+    /** @var array<string> */
     private array $subsets = [];
+
+    /** @var array<string> */
     private array $variants = [];
 
     private string $basePath = '';
     private bool $installed = false;
+
+    /** @var array<FontVariant> keyed by variant id */
     private array $fontVariants = [];
 
     /**
@@ -114,7 +121,13 @@ class Font implements \JsonSerializable
     {
         foreach ($data as $key => $value) {
             if (\property_exists($this, $key)) {
-                $this->$key = $value;
+                // an unquoted YAML value (`version: 2`) is read as its text, as a file saved by
+                // save() holds it
+                $this->$key = match (true) {
+                    is_string($this->$key) && is_scalar($value) => (string) $value,
+                    is_bool($this->$key) && is_scalar($value) => (bool) $value,
+                    default => $value,
+                };
             }
         }
 
@@ -144,7 +157,7 @@ class Font implements \JsonSerializable
     /**
      * The variants on disk, keyed by variant id.
      *
-     * @return array<string, FontVariant>
+     * @return array<FontVariant>
      */
     public function getFontVariants(): array
     {
@@ -168,7 +181,8 @@ class Font implements \JsonSerializable
      */
     public function getInstalledVariants(): array
     {
-        return \array_keys($this->fontVariants);
+        // PHP keeps the key '700' as an int
+        return \array_map(strval(...), \array_keys($this->fontVariants));
     }
 
     /** Makes the id from the family when it is empty. */
@@ -197,7 +211,6 @@ class Font implements \JsonSerializable
 
         foreach ($subsets as $subset) {
             if (!in_array($subset, $this->subsets)) {
-                // a FontException, as FontsDb::check() documents (it was a plain \Exception)
                 throw new FontException('Subset ' . $subset . ' is not available');
             }
         }
@@ -265,20 +278,24 @@ class Font implements \JsonSerializable
     }
 
     /**
-     * One variant as used by a stylesheet: id, family, version, local, style, weight, display, files (paths).
+     * One variant as used by a stylesheet, under the id of the font.
      *
      * @throws VariantNotAvailableException
      */
-    public function toFont(string $variantId): object
+    public function toFont(string $variantId): FontFace
     {
-        $data = $this->getFontVariant($variantId)->toFont();
-        $data->id = $this->id;
-        if (!$data->family) {
-            $data->family = $this->family;
-        }
-        $data->version = $this->version;
-        $data->local = $this->local;
-        return $data;
+        $face = $this->getFontVariant($variantId)->toFont();
+
+        return new FontFace(
+            id: $this->id,
+            family: $face->family ?: $this->family,
+            style: $face->style,
+            weight: $face->weight,
+            display: $face->display,
+            files: $face->files,
+            version: $this->version,
+            local: $this->local,
+        );
     }
 
     /**

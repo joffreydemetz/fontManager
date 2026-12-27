@@ -1,15 +1,19 @@
 <?php
 
+declare(strict_types=1);
+
 namespace JDZ\FontManager\Tests\General;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RequiresOperatingSystemFamily;
 use PHPUnit\Framework\TestCase;
+use JDZ\FontManager\FontFace;
 use JDZ\FontManager\FontsDb;
 use JDZ\FontManager\Exceptions\FontException;
 use JDZ\FontManager\Exceptions\FontNotAvailableException;
 use JDZ\FontManager\Exceptions\VariantNotAvailableException;
 use JDZ\FontManager\Tests\Support\FakeProvider;
+use JDZ\FontManager\Tests\Support\FakePyftsubset;
 use JDZ\FontManager\Tests\Support\Files;
 use JDZ\FontManager\Tests\Support\LocalFontsDb;
 use Symfony\Component\Yaml\Yaml;
@@ -760,6 +764,7 @@ class FontsDbTest extends TestCase
         // a FontException (still an \Exception), as check() documents; it was a plain \Exception
         $this->assertSame([FontException::class, 'Subset cyrillic is not available'], [$e::class, $e->getMessage()]);
     }
+
     /**
      * A provider file location that is not https:// (a local path, file://, http://) is
      * refused before anything is copied: a spoofed provider answer could copy a local file
@@ -793,6 +798,100 @@ class FontsDbTest extends TestCase
             'a file:// URL' => ['file://{path}'],
             'an http:// URL' => ['http://example.com/open-sans.ttf'],
         ];
+    }
+
+    /** A provider that only has the ttf (Google Fonts) */
+    private function ttfProvider(): FakeProvider
+    {
+        return new FakeProvider(
+            [self::catalogFont('open-sans', 'Open Sans', ['700italic'])],
+            ['open-sans' => self::infos('open-sans', 'Open Sans', ['700italic' => ['italic', '700', ['ttf' => $this->remoteFile('open-sans.ttf', 'ttf bytes')]]])],
+        );
+    }
+
+    /**
+     * The conversion looked for the ttf in "/700italic/", the folder of the variant not being
+     * set yet: no font of a provider that only has the ttf could be installed.
+     */
+    public function testInstallConvertsTheTtfOfANewVariant(): void
+    {
+        $pyftsubset = new FakePyftsubset($this->root . '/bin');
+        $pyftsubset->works();
+        $db = (new LocalFontsDb($this->fontsPath))->addProvider($this->ttfProvider())->load();
+
+        try {
+            $db->install('Open Sans/700italic@latin');
+        } finally {
+            $pyftsubset->restore();
+        }
+
+        $face = $db->get('Open Sans/700italic');
+        $this->assertInstanceOf(FontFace::class, $face);
+        $this->assertSame(['ttf', 'woff', 'woff2'], array_keys($face->files));
+        $this->assertSame('converted ttf bytes', file_get_contents($face->files['woff2']));
+    }
+
+    /**
+     * 3.0.0: the queries only look. They ran pyftsubset for a variant that lacks a format.
+     */
+    public function testTheQueriesConvertNothing(): void
+    {
+        $this->writeYaml('open-sans/font.yml', ['id' => 'open-sans', 'family' => 'Open Sans']);
+        $this->writeVariant('open-sans', '700', ['id' => '700', 'weight' => '700'], ['ttf']);
+        $pyftsubset = new FakePyftsubset($this->root . '/bin');
+
+        try {
+            $db = (new FontsDb($this->fontsPath))->load();
+            // load() tried, and failed
+            $this->assertSame(['open-sans-700.woff', 'open-sans-700.woff2'], $pyftsubset->asked());
+
+            $pyftsubset->works();
+            $query = ['Open Sans', 700];
+            $answers = [$db->isAvailable(...$query), $db->isInstalled(...$query), $db->has(...$query), $db->get(...$query)];
+            $error = $this->thrownBy(fn() => $db->check(...$query))->getMessage();
+
+            $this->assertSame([], $pyftsubset->asked());
+            $this->assertSame([true, false, false, false], $answers);
+            $this->assertSame('Font variant is not installed but is available', $error);
+        } finally {
+            $pyftsubset->restore();
+        }
+    }
+
+    /** A ttf on disk whose conversion failed at load() is converted without asking a provider. */
+    public function testInstallCompletesAVariantThatHasItsTtf(): void
+    {
+        $this->writeYaml('open-sans/font.yml', ['id' => 'open-sans', 'family' => 'Open Sans', 'local' => true]);
+        $this->writeVariant('open-sans', '700', ['id' => '700', 'weight' => '700'], ['ttf']);
+        $pyftsubset = new FakePyftsubset($this->root . '/bin');
+        $provider = $this->ttfProvider();
+
+        try {
+            $db = (new FontsDb($this->fontsPath))->addProvider($provider)->load();
+            $pyftsubset->works();
+
+            $db->install('Open Sans', 700);
+        } finally {
+            $pyftsubset->restore();
+        }
+
+        $this->assertTrue($db->has('Open Sans', 700));
+        $this->assertSame([0, []], [$provider->listCalls, $provider->infosRequests]);
+    }
+
+    /** A hand-written index may leave its values unquoted: YAML then reads numbers. */
+    public function testUnquotedYamlValuesAreReadAsText(): void
+    {
+        mkdir($this->fontsPath . '/open-sans/700', recursive: true);
+        file_put_contents($this->fontsPath . '/open-sans/font.yml', "id: open-sans\nfamily: Open Sans\nversion: 2\nlocal: 1\n");
+        file_put_contents($this->fontsPath . '/open-sans/700/font.yml', "id: 700\nweight: 700\n");
+        file_put_contents($this->fontsPath . '/open-sans/700/open-sans-700.ttf', 'ttf bytes');
+        $db = (new FontsDb($this->fontsPath, ['ttf']))->load();
+
+        $face = $db->get('Open Sans', 700);
+
+        $this->assertInstanceOf(FontFace::class, $face);
+        $this->assertSame(['2', '700', true], [$face->version, $face->weight, $face->local]);
     }
 
     /**

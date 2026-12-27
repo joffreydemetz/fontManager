@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 /**
  * (c) Joffrey Demetz <joffrey.demetz@gmail.com>
  *
@@ -27,6 +29,8 @@ class FontVariant implements \JsonSerializable
 
     private bool $installed = false;
     private string $basePath = '';
+
+    /** @var array<string, string> the file names, keyed by format */
     private array $files = [];
 
     /**
@@ -104,7 +108,13 @@ class FontVariant implements \JsonSerializable
     {
         foreach ($data as $key => $value) {
             if (\property_exists($this, $key)) {
-                $this->$key = $value;
+                // an unquoted YAML value (`version: 2`) is read as its text, as a file saved by
+                // save() holds it
+                $this->$key = match (true) {
+                    is_string($this->$key) && is_scalar($value) => (string) $value,
+                    is_bool($this->$key) && is_scalar($value) => (bool) $value,
+                    default => $value,
+                };
             }
         }
         return $this;
@@ -136,31 +146,50 @@ class FontVariant implements \JsonSerializable
     }
 
     /**
-     * Check the font variant
-     * - has at least a TTF file
-     * - create the woff file if missing
-     * - create the woff2 file if missing
-     * - check if all required formats are present
+     * Creates the woff and woff2 files that $formats asks for and the variant does not have,
+     * from its ttf (without one, nothing). A conversion that fails leaves the format missing:
+     * check() says so.
+     *
+     * @param array<string> $formats
+     * @param array<string> $subsets  The glyphs to keep; none keeps them all
      */
-    public function check(string $fontId, array $formats, array $subsets = []): void
+    public function convert(string $fontId, array $formats, array $subsets = []): void
     {
-        if (false === $this->hasFile('ttf')) {
-            throw new FontException('Missing TTF file');
+        if (!$this->hasFile('ttf')) {
+            return;
         }
 
         $filename = $fontId . '-' . $this->getId();
 
-        // a format counts only once converted (a failed conversion used to be recorded anyway)
-        if (false === $this->hasFile('woff') && in_array('woff', $formats)) {
-            if ($this->ttf2woff($this->getPath() . '/' . $this->getFile('ttf'), $this->getPath() . '/' . $filename . '.woff', $this->subsetsUnicodes($subsets), 'woff')) {
-                $this->addFile('woff', $filename . '.woff');
+        foreach (['woff', 'woff2'] as $format) {
+            if ($this->hasFile($format) || !in_array($format, $formats, true)) {
+                continue;
+            }
+
+            $converted = $this->ttf2woff(
+                $this->getPath() . '/' . $this->getFile('ttf'),
+                $this->getPath() . '/' . $filename . '.' . $format,
+                $this->subsetsUnicodes($subsets),
+                $format,
+            );
+
+            if ($converted) {
+                $this->addFile($format, $filename . '.' . $format);
             }
         }
+    }
 
-        if (false === $this->hasFile('woff2') && in_array('woff2', $formats)) {
-            if ($this->ttf2woff($this->getPath() . '/' . $this->getFile('ttf'), $this->getPath() . '/' . $filename . '.woff2', $this->subsetsUnicodes($subsets), 'woff2')) {
-                $this->addFile('woff2', $filename . '.woff2');
-            }
+    /**
+     * Whether the variant has its ttf and every format asked for (it is then installed). It
+     * only looks: convert() creates the missing files.
+     *
+     * @param array<string> $formats
+     * @throws FontException  for the first file it does not have
+     */
+    public function check(array $formats): void
+    {
+        if (!$this->hasFile('ttf')) {
+            throw new FontException('Missing TTF file');
         }
 
         foreach ($formats as $format) {
@@ -172,21 +201,17 @@ class FontVariant implements \JsonSerializable
         $this->installed = true;
     }
 
-    /** The variant as used by a stylesheet: id, family, style, weight, display, files (paths). */
-    public function toFont(): object
+    /** The variant as used by a stylesheet, under its own id (Font::toFont() gives the font's). */
+    public function toFont(): FontFace
     {
-        $data = [];
-        $data['id'] = $this->id;
-        $data['family'] = $this->family;
-        $data['style'] = $this->style;
-        $data['weight'] = $this->weight;
-        $data['display'] = $this->display;
-        $data['files'] = [];
-        foreach ($this->files as $format => $file) {
-            $data['files'][$format] = $this->basePath . '/' . $this->id . '/' . $file;
-        }
-
-        return (object) $data;
+        return new FontFace(
+            id: $this->id,
+            family: $this->family,
+            style: $this->style,
+            weight: $this->weight,
+            display: $this->display,
+            files: array_map(fn(string $file): string => $this->getPath() . '/' . $file, $this->files),
+        );
     }
 
     /**
@@ -211,10 +236,13 @@ class FontVariant implements \JsonSerializable
         return $data;
     }
 
+    /**
+     * The --unicodes value of the subsets; no known subset keeps every glyph.
+     *
+     * @param array<string> $subsets
+     */
     private function subsetsUnicodes(array $subsets): string
     {
-        // ranges joined with ", " (they used to run together, and cyrillic lacked its
-        // "U"); no known subset keeps every glyph (an empty --unicodes kept none)
         $ranges = [];
         foreach ($subsets as $subset) {
             switch ($subset) {
@@ -244,7 +272,7 @@ class FontVariant implements \JsonSerializable
 
     /**
      * The pyftsubset conversion (protected so a test can stand in for it). Every
-     * argument is shell-quoted (a path with a space broke the command) and the
+     * argument is shell-quoted (a path may hold a space) and the
      * tool's stderr is captured with its output instead of reaching the console.
      */
     protected function ttf2woff(string $ttfPath, string $targetPath, string $range, string $flavor): bool

@@ -2,33 +2,42 @@
 
 ## From 2.x to 3.0.0
 
-3.0.0 requires **PHP 8.5**. Until you move, stay on `^2.2`: 2.2.0 runs on PHP 8.2 to 8.6 without a
-deprecation and keeps receiving fixes on the `2.2` branch.
+3.0.0 requires **PHP 8.5** and runs on 8.6. The font folder and its YAML files do not change. On PHP 8.2 to
+8.4, stay on the 2.2 line (`^2.2`): it still gets fixes.
 
-### Requirements
+Code that calls `load()`, `install()`, `has()` and `get()`, and reads the properties of what `get()` returns,
+has nothing to change.
 
-- `"php": ">=8.5"`; the test suite moves to PHPUnit 13.
+### The queries only look
 
-### Strict types
+`has()`, `isInstalled()`, `check()` and `get()` no longer create a missing WOFF or WOFF2. `load()` does it for
+every variant it finds, and `install()` for the one you ask for. Call `install()` for a TTF that you add to
+the folder after `load()`, or load again.
 
-Every file in `src/` declares `strict_types=1`. Your own calls are not affected: strict mode follows
-the file that makes the call. The YAML indexes are affected: a hand-written `font.yml` must quote
-`version` and `lastModified` (an unquoted `2024-03-12` is read as a timestamp, an unquoted `2` as an
-integer, and neither fits a string property any more). The files `save()` writes are quoted already.
+### Typed results
 
-### Changed
+| 2.x | 3.0.0 |
+|---|---|
+| `FontsDb::get()`, `Font::toFont()`, `FontVariant::toFont()`: `stdClass` | `FontFace` |
+| `Provider::list()`: `stdClass` objects | `ProviderFont` objects |
+| `Provider::infos()`: `stdClass`, its `fontVariants` too | `ProviderFont`, its `fontVariants` `ProviderVariant` objects |
 
-- **Fluent setters**: `FontException::setDistantLoaded()`, `FontException::setFontData()` and
-  `VariantNotAvailableException::setAvailableVariants()` declare `: static`. A subclass that
-  overrides one of them must declare it too. `setFontData()` takes the weight as
-  `string|int|null`, the type of the property it fills.
-- **Queries have no side effect**: `has()`, `isInstalled()`, `check()` and `get()` only look. In 2.x
-  they create a missing WOFF / WOFF2 with `pyftsubset` on the way; in 3.0.0 that is a step of its
-  own, run by `install()` and `load()`. Code that relied on a query to convert must call that step.
-- **Typed results**: the providers and `FontsDb::get()` return value objects instead of `stdClass`
-  bags. Reading their properties stays the same; code that adds properties to them or tests
-  `instanceof \stdClass` must change.
+The properties have the same names. The objects are read-only: copy the values to change them. A list that a
+provider does not give is an empty array; the property was missing.
 
-### Removed
+### If you call or extend the classes
 
-- `Provider::getFont()` (protected, deprecated in 2.2.0): nothing called it.
+- `FontVariant::check($fontId, $formats, $subsets)` is `check($formats)`, and only looks. To convert, call
+  `convert($fontId, $formats, $subsets)` first.
+- **A provider of your own**: `fetchList()` and `fetchInfos()` still return raw objects. `infos()` returns a
+  `ProviderFont|false`, `formatFont()` a `ProviderFont` and `formatFontVariant()` a `ProviderVariant`: give it
+  the files in the `files` entry.
+- **Exceptions**: `setDistantLoaded()`, `setFontData()` and `setAvailableVariants()` declare `: static`. A
+  subclass that overrides one must declare it too.
+- `Provider::getFont()` (deprecated since 2.2.0) is gone: nothing called it.
+
+### Also in 3.0.0
+
+- `declare(strict_types=1)` in every file. It applies to the package's own code: how your code calls it
+  does not change, and an unquoted number in a `font.yml` (`version: 2`) is still read.
+- PHPUnit 13 for the package's own tests.

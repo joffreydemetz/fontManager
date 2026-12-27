@@ -1,9 +1,13 @@
 <?php
 
+declare(strict_types=1);
+
 namespace JDZ\FontManager\Tests\Providers;
 
 use PHPUnit\Framework\TestCase;
 use JDZ\FontManager\Providers\Provider;
+use JDZ\FontManager\Providers\ProviderFont;
+use JDZ\FontManager\Providers\ProviderVariant;
 use JDZ\FontManager\Tests\Support\Arrays;
 use JDZ\FontManager\Tests\Support\FakeProvider;
 
@@ -43,8 +47,9 @@ class ProviderTest extends TestCase
                     'category' => 'sans-serif',
                     'variants' => ['regular', '700'],
                     'subsets' => ['latin'],
+                    'fontVariants' => [],
                 ],
-                'icons' => ['id' => 'icons', 'family' => 'Icons', 'version' => 'V1', 'lastModified' => '', 'category' => ''],
+                'icons' => ['id' => 'icons', 'family' => 'Icons', 'version' => 'V1', 'lastModified' => '', 'category' => '', 'variants' => [], 'subsets' => [], 'fontVariants' => []],
             ],
             Arrays::export($provider->list()),
         );
@@ -98,10 +103,23 @@ class ProviderTest extends TestCase
                 'category' => 'sans-serif',
                 'variants' => ['regular'],
                 'subsets' => ['latin'],
+                'fontVariants' => [],
             ],
             get_object_vars($result),
         );
     }
+
+    /** What a provider's JSON may lack or give in another type. */
+    public function testAnIncompleteEntryIsReadWithItsDefaults(): void
+    {
+        $provider = new FakeProvider(infos: ['icons' => ['id' => 'icons', 'family' => 'Icons', 'version' => 2, 'variants' => [300], 'fontVariants' => ['300' => ['id' => 300]]]]);
+
+        $this->assertEquals(
+            new ProviderFont('icons', 'Icons', '2', variants: ['300'], fontVariants: [300 => new ProviderVariant('300', 'normal', '', 'swap')]),
+            $provider->infos('icons', 'Icons'),
+        );
+    }
+
     /**
      * Every request has a 5 s connect and a 30 s total timeout (an unreachable provider
      * hung the installer), verifies the certificate and follows redirects.
@@ -144,35 +162,5 @@ class ProviderTest extends TestCase
 
         $this->assertSame(\JDZ\FontManager\Providers\GooglefontsProvider::GFONTS_PROVIDER_URL . '?key=a%20b%26c%3Dd', $provider->url());
         $this->assertSame(\JDZ\FontManager\Providers\GooglefontsProvider::GFONTS_PROVIDER_URL, $provider->referer());
-    }
-
-    /**
-     * getFont() stored a font only when its id was already known, then read an undefined
-     * key (a TypeError for a new id). Deprecated: nothing calls it.
-     */
-    public function testGetFontKeepsTheFirstFontOfAnId(): void
-    {
-        $provider = new class extends Provider {
-            protected function fetchList(): array
-            {
-                return [];
-            }
-
-            protected function fetchInfos(string $id, string $family): object|false
-            {
-                return false;
-            }
-
-            public function font(array $data): object
-            {
-                return $this->getFont($data);
-            }
-        };
-
-        $first = $provider->font(['id' => 'lobster-test', 'family' => 'Lobster']);
-        $again = $provider->font(['id' => 'lobster-test', 'family' => 'Other']);
-
-        $this->assertSame('Lobster', $first->family);
-        $this->assertSame($first, $again);
     }
 }

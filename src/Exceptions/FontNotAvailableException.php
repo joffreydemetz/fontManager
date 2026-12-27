@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 /**
  * (c) Joffrey Demetz <joffrey.demetz@gmail.com>
  *
@@ -8,8 +10,6 @@
  */
 
 namespace JDZ\FontManager\Exceptions;
-
-use JDZ\FontManager\Exceptions\FontException;
 
 /**
  * A family that no loaded catalog has.
