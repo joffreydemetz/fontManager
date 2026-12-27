@@ -61,7 +61,7 @@ class GooglefontsProviderTest extends TestCase
                     'subsets' => ['latin'],
                 ],
             ],
-            Arrays::export($provider->list())
+            Arrays::export($provider->list()),
         );
     }
 
@@ -87,7 +87,7 @@ class GooglefontsProviderTest extends TestCase
                     '700italic' => ['id' => '700italic', 'style' => 'italic', 'weight' => '700', 'display' => 'swap', 'files' => ['ttf' => $ttf . '700italic.ttf']],
                 ],
             ],
-            Arrays::export($provider->infos('open-sans', 'Open Sans'))
+            Arrays::export($provider->infos('open-sans', 'Open Sans')),
         );
     }
 
@@ -131,7 +131,7 @@ class GooglefontsProviderTest extends TestCase
 
         $this->assertSame(
             [\Exception::class, 'Error updating font list from ' . Files::url($path) . '?key=***'],
-            [$e::class, $e->getMessage()]
+            [$e::class, $e->getMessage()],
         );
         if ('' !== $key) {
             $this->assertStringNotContainsString($key, $e->getMessage());
@@ -158,7 +158,7 @@ class GooglefontsProviderTest extends TestCase
 
         $this->assertSame(
             [\Exception::class, 'Error updating font list from ' . Files::url($path) . '?key=***'],
-            [$e::class, $e->getMessage()]
+            [$e::class, $e->getMessage()],
         );
     }
 
@@ -202,7 +202,7 @@ class GooglefontsProviderTest extends TestCase
 
         $this->assertSame(
             [\Exception::class, 'Error updating font list from ' . Files::url($path) . '?key=***'],
-            [$e::class, $e->getMessage()]
+            [$e::class, $e->getMessage()],
         );
     }
 }

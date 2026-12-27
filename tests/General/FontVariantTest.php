@@ -83,7 +83,7 @@ class FontVariantTest extends TestCase
                     'woff2' => '/fonts/roboto/700italic/roboto-700italic.woff2',
                 ],
             ],
-            get_object_vars($this->variant->toFont())
+            get_object_vars($this->variant->toFont()),
         );
     }
 
@@ -153,7 +153,7 @@ class FontVariantTest extends TestCase
     /** a variant with a ttf whose conversions are recorded and succeed or fail */
     private static function converting(bool $succeeds): FontVariant
     {
-        $variant = new class($succeeds) extends FontVariant {
+        $variant = new class ($succeeds) extends FontVariant {
             public array $conversions = [];
 
             public function __construct(private bool $succeeds) {}

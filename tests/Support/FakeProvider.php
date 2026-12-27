@@ -33,7 +33,7 @@ final class FakeProvider extends Provider
         $this->listCalls++;
 
         // fresh objects on every call: FontsDb writes into what it receives
-        return array_map(static fn(array $row): object => (object)$row, $this->catalog);
+        return array_map(static fn(array $row): object => (object) $row, $this->catalog);
     }
 
     protected function fetchInfos(string $id, string $family): object|false
@@ -44,8 +44,8 @@ final class FakeProvider extends Provider
             return false;
         }
 
-        $font = (object)$this->infos[$id];
-        $font->fontVariants = array_map(static fn(array $variant): object => (object)$variant, $font->fontVariants ?? []);
+        $font = (object) $this->infos[$id];
+        $font->fontVariants = array_map(static fn(array $variant): object => (object) $variant, $font->fontVariants ?? []);
 
         return $font;
     }

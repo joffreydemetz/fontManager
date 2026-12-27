@@ -46,7 +46,7 @@ class ProviderTest extends TestCase
                 ],
                 'icons' => ['id' => 'icons', 'family' => 'Icons', 'version' => 'V1', 'lastModified' => '', 'category' => ''],
             ],
-            Arrays::export($provider->list())
+            Arrays::export($provider->list()),
         );
     }
 
@@ -68,14 +68,14 @@ class ProviderTest extends TestCase
 
     public function testInfosReturnsObjectWhenFetchSucceeds(): void
     {
-        $mockData = (object)[
+        $mockData = (object) [
             'id' => 'test-font',
             'family' => 'Test Font',
             'version' => 'v1.0',
             'lastModified' => '2026-01-01',
             'category' => 'sans-serif',
             'variants' => ['regular'],
-            'subsets' => ['latin']
+            'subsets' => ['latin'],
         ];
 
         $provider = $this->getMockBuilder(Provider::class)
@@ -99,7 +99,7 @@ class ProviderTest extends TestCase
                 'variants' => ['regular'],
                 'subsets' => ['latin'],
             ],
-            get_object_vars($result)
+            get_object_vars($result),
         );
     }
     /**

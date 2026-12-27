@@ -55,7 +55,7 @@ class FontTest extends TestCase
         $this->assertSame(
             '{"id":"roboto","family":"Roboto","category":"sans-serif","version":"v47","lastModified":"2025-01-08","local":true,"installed":true,'
                 . '"subsets":["latin"],"variants":["regular","700"],"fontVariants":{"700":{"id":"700","family":"Roboto","style":"normal","weight":"700"}}}',
-            json_encode($font)
+            json_encode($font),
         );
     }
 
@@ -96,7 +96,7 @@ class FontTest extends TestCase
 
         $this->assertSame(
             [['regular', '700'], true, false],
-            [$font->getAvailableVariants(), $font->hasVariant('700'), $font->hasVariant('900')]
+            [$font->getAvailableVariants(), $font->hasVariant('700'), $font->hasVariant('900')],
         );
     }
 
@@ -109,7 +109,7 @@ class FontTest extends TestCase
 
         $this->assertSame(
             [['700italic'], ['700italic'], '/fonts/roboto/700italic', true, $variant],
-            [$font->getAvailableVariants(), $font->getInstalledVariants(), $variant->getPath(), $font->hasFontVariant('700italic'), $font->getFontVariant('700italic')]
+            [$font->getAvailableVariants(), $font->getInstalledVariants(), $variant->getPath(), $font->hasFontVariant('700italic'), $font->getFontVariant('700italic')],
         );
     }
 
@@ -133,7 +133,7 @@ class FontTest extends TestCase
 
         $this->assertSame(
             [VariantNotAvailableException::class, '', "Font variant not available .. \nFont: Roboto - Variant: 900\nAvailable variants: regular, 700"],
-            [$e::class, $e->getMessage(), $e->getFontError()]
+            [$e::class, $e->getMessage(), $e->getFontError()],
         );
     }
 
@@ -145,7 +145,7 @@ class FontTest extends TestCase
         $font->addFontVariant(
             (new FontVariant())
                 ->sets(['id' => '700', 'family' => $variantFamily, 'weight' => '700', 'display' => 'swap'])
-                ->addFile('ttf', 'roboto-700.ttf')
+                ->addFile('ttf', 'roboto-700.ttf'),
         );
 
         $this->assertSame(
@@ -159,7 +159,7 @@ class FontTest extends TestCase
                 'version' => 'v47',
                 'local' => true,
             ],
-            get_object_vars($font->toFont('700'))
+            get_object_vars($font->toFont('700')),
         );
     }
 
@@ -186,7 +186,7 @@ class FontTest extends TestCase
                 ['id' => 'my-font', 'family' => 'My Font', 'local' => true, 'version' => 'V2'],
                 ['local' => true, 'id' => 'my-font', 'family' => 'My Font', 'category' => '', 'version' => 'V2', 'lastModified' => '', 'variants' => ['regular', 'bold']],
             ],
-            [$font->toFile(), $font->toStorage()]
+            [$font->toFile(), $font->toStorage()],
         );
     }
 

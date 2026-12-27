@@ -45,7 +45,7 @@ class FontsDbTest extends TestCase
 
         $this->assertSame(
             [\RuntimeException::class, 'Fonts folder not found in ' . $this->fontsPath . '/missing'],
-            [$e::class, $e->getMessage()]
+            [$e::class, $e->getMessage()],
         );
     }
 
@@ -65,7 +65,7 @@ class FontsDbTest extends TestCase
                 "Font not available .. Font is not available via any provider ..\nFont: No Such Family - Weight: 400 - Style: normal - Variant: regular",
                 1,
             ],
-            [$e::class, $e->getMessage(), $e->getFontError(), $provider->listCalls]
+            [$e::class, $e->getMessage(), $e->getFontError(), $provider->listCalls],
         );
     }
 
@@ -83,7 +83,7 @@ class FontsDbTest extends TestCase
 
         $this->assertSame(
             [VariantNotAvailableException::class, "Font variant not available .. \n" . $parsed],
-            [$e::class, $e->getFontError()]
+            [$e::class, $e->getFontError()],
         );
     }
 
@@ -129,7 +129,7 @@ class FontsDbTest extends TestCase
 
         $this->assertSame(
             [$available, $installed, $installed, $installed],
-            [$db->isAvailable(...$query), $db->isInstalled(...$query), $db->has(...$query), false !== $db->get(...$query)]
+            [$db->isAvailable(...$query), $db->isInstalled(...$query), $db->has(...$query), false !== $db->get(...$query)],
         );
     }
 
@@ -275,7 +275,7 @@ class FontsDbTest extends TestCase
 
         $this->assertSame(
             $this->fontsPath . '/glyphicons/halflings/glyphicons-halflings-regular.ttf',
-            $db->get('Glyphicons/halflings')->files['ttf']
+            $db->get('Glyphicons/halflings')->files['ttf'],
         );
     }
 
@@ -300,7 +300,7 @@ class FontsDbTest extends TestCase
                 'version' => 'V1',
                 'local' => false,
             ],
-            $this->variantData($db->get('Open Sans/700italic'))
+            $this->variantData($db->get('Open Sans/700italic')),
         );
     }
 
@@ -315,7 +315,7 @@ class FontsDbTest extends TestCase
 
         $this->assertSame(
             [\Exception::class, 'Unable to parse the YAML file in ' . $index . ' .. ' . $parseError->getMessage()],
-            [$e::class, $e->getMessage()]
+            [$e::class, $e->getMessage()],
         );
     }
 
@@ -333,7 +333,7 @@ class FontsDbTest extends TestCase
 
         $this->assertSame(
             [\Exception::class, 'Error dumping the Yml file .. Failed to create "' . $path . '": mkdir(): File exists'],
-            [$e::class, $e->getMessage()]
+            [$e::class, $e->getMessage()],
         );
     }
 
@@ -412,7 +412,7 @@ class FontsDbTest extends TestCase
                 'open-sans/700italic/open-sans-700italic.woff2',
                 'open-sans/font.yml',
             ],
-            array_keys($this->folderContents())
+            array_keys($this->folderContents()),
         );
     }
 
@@ -541,7 +541,7 @@ class FontsDbTest extends TestCase
 
         $this->assertSame(
             [false, true, "Font variant not available .. \nFont: Open Sans - Weight: 900 - Variant: 900\nAvailable variants: regular, italic, 700, 700italic, 300, 800"],
-            [$before, $db->isAvailable('Open Sans/800'), $e->getFontError()]
+            [$before, $db->isAvailable('Open Sans/800'), $e->getFontError()],
         );
     }
 
@@ -596,7 +596,7 @@ class FontsDbTest extends TestCase
                     'woff' => $this->remoteFile('open-sans-bold-italic.woff', 'woff bytes'),
                     'eot' => $this->remoteFile('open-sans-bold-italic.eot', 'eot bytes'),
                 ]]]),
-            ]
+            ],
         );
     }
 
@@ -618,7 +618,7 @@ class FontsDbTest extends TestCase
     {
         $fontVariants = [];
         foreach ($variants as $variantId => [$style, $weight, $files]) {
-            $fontVariants[$variantId] = ['id' => (string)$variantId, 'style' => $style, 'weight' => $weight, 'display' => 'swap', 'files' => $files];
+            $fontVariants[$variantId] = ['id' => (string) $variantId, 'style' => $style, 'weight' => $weight, 'display' => 'swap', 'files' => $files];
         }
 
         return [
@@ -773,7 +773,7 @@ class FontsDbTest extends TestCase
             [self::catalogFont('open-sans', 'Open Sans', ['700italic'])],
             ['open-sans' => self::infos('open-sans', 'Open Sans', ['700italic' => ['italic', '700', [
                 'ttf' => str_replace('{path}', $remote, $source),
-            ]]])]
+            ]]])],
         );
         $db = (new FontsDb($this->fontsPath, ['ttf']))->addProvider($provider)->load();
 
@@ -781,7 +781,7 @@ class FontsDbTest extends TestCase
 
         $this->assertSame(
             [FontException::class, 'Font file refused, it is not an https:// URL: ' . str_replace('{path}', $remote, $source)],
-            [$e::class, $e->getMessage()]
+            [$e::class, $e->getMessage()],
         );
         $this->assertFileDoesNotExist($this->fontsPath . '/open-sans/700italic/open-sans-700italic.ttf');
     }

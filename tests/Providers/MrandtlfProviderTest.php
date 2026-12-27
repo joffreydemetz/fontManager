@@ -52,7 +52,7 @@ class MrandtlfProviderTest extends TestCase
                     'subsets' => ['latin'],
                 ],
             ],
-            Arrays::export($provider->list())
+            Arrays::export($provider->list()),
         );
     }
 
@@ -69,7 +69,7 @@ class MrandtlfProviderTest extends TestCase
 
         $this->assertSame(
             [\Exception::class, 'Error updating font list from ' . Files::url($path)],
-            [$e::class, $e->getMessage()]
+            [$e::class, $e->getMessage()],
         );
     }
 
@@ -116,7 +116,7 @@ class MrandtlfProviderTest extends TestCase
                     ]],
                 ],
             ],
-            Arrays::export($provider->infos('open-sans', 'Open Sans'))
+            Arrays::export($provider->infos('open-sans', 'Open Sans')),
         );
     }
 

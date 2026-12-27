@@ -21,12 +21,14 @@ if (\is_file(__DIR__ . '/../.env')) {
 function d($data, bool $exit = true)
 {
     echo json_encode($data, \JSON_PRETTY_PRINT);
-    if (true === $exit) exit(0);
+    if (true === $exit) {
+        exit(0);
+    }
 }
 
 function check(FontsDb $fontsDb, string $font, string|int|null $weight = null, ?string $style = null, ?array $subsets = null)
 {
-    echo 'check(' . $font . ', ' . ($weight ?? 'null') . ', ' . ($style ?? 'null') .  ', ' . (null === $subsets ? 'null' : '[' . implode(',', $subsets) . ']') . ')' . "\n";
+    echo 'check(' . $font . ', ' . ($weight ?? 'null') . ', ' . ($style ?? 'null') . ', ' . (null === $subsets ? 'null' : '[' . implode(',', $subsets) . ']') . ')' . "\n";
     try {
         $fontsDb->check($font, $weight, $style, $subsets);
         echo 'OK';
@@ -44,7 +46,7 @@ function check(FontsDb $fontsDb, string $font, string|int|null $weight = null, ?
 
 function install(FontsDb $fontsDb, string $font, string|int|null $weight = null, ?string $style = null, ?array $subsets = null)
 {
-    echo 'install(' . $font . ', ' . ($weight ?? 'null') . ', ' . ($style ?? 'null') .  ', ' . (null === $subsets ? 'null' : '[' . implode(',', $subsets) . ']') . ')' . "\n";
+    echo 'install(' . $font . ', ' . ($weight ?? 'null') . ', ' . ($style ?? 'null') . ', ' . (null === $subsets ? 'null' : '[' . implode(',', $subsets) . ']') . ')' . "\n";
     try {
         $fontsDb->install($font, $weight, $style, $subsets);
         echo 'OK';
@@ -62,7 +64,7 @@ function install(FontsDb $fontsDb, string $font, string|int|null $weight = null,
 
 function get(FontsDb $fontsDb, string $font, string|int|null $weight = null, ?string $style = null, ?array $subsets = null)
 {
-    echo 'get(' . $font . ', ' . ($weight ?? 'null') . ', ' . ($style ?? 'null') .  ', ' . (null === $subsets ? 'null' : '[' . implode(',', $subsets) . ']') . ')' . "\n";
+    echo 'get(' . $font . ', ' . ($weight ?? 'null') . ', ' . ($style ?? 'null') . ', ' . (null === $subsets ? 'null' : '[' . implode(',', $subsets) . ']') . ')' . "\n";
     try {
         $font = $fontsDb->get($font, $weight, $style, $subsets);
         if (false === $font) {
@@ -86,7 +88,7 @@ try {
 
     $fontsDb = new FontsDb(
         __DIR__ . '/fonts/',
-        $formats
+        $formats,
     );
 
     $fontsDb->addProvider(new \JDZ\FontManager\Providers\MrandtlfProvider());
@@ -151,7 +153,7 @@ try {
     get($fontsDb, 'Montserrat', 900, null, $subsets);
 } catch (\Throwable $e) {
     //echo $e->getMessage();
-    echo (string)$e;
+    echo (string) $e;
 }
 
 exit();
